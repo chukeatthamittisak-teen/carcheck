@@ -360,6 +360,7 @@ function load(r){cur=norm(JSON.parse(JSON.stringify(r)));undo=[];saveLocal();fil
 function groups(r){return G.map(g=>{const o={g,ok:[],warn:[],bad:[],todo:0};ITEMS.filter(i=>i.g===g.id).forEach(i=>{const v=r.s[i.no];if(o[v])o[v].push(i);else o.todo++});return o})}
 function partStatus(o){const n=o.ok.length+o.warn.length+o.bad.length+o.todo;return o.bad.length?['c-bad','มีเรื่องควรทำ']:o.warn.length?['c-warn','ยังพอใช้ได้']:o.todo===n?['','ยังไม่ตรวจ']:o.todo?['','ตรวจแล้ว '+(n-o.todo)+'/'+n]:['c-ok','ดีอยู่ทั้งหมด']}
 const extra=(r,i)=>(r.n[i.no]?' — '+r.n[i.no]:'')+(r.k[i.no]?' (ครั้งถัดไป '+r.k[i.no]+' กม.)':'')+(r.p[i.no]?' ['+num(r.p[i.no]).toLocaleString('th-TH')+' บ.]':'');
+const extraC=(r,i)=>(r.n[i.no]?' — '+r.n[i.no]:'')+(r.k[i.no]?' (ครั้งถัดไป '+r.k[i.no]+' กม.)':'');
 function reportText(r){
  const f=r.info,c=counts(r);
  let t=`JJT • ผลตรวจเช็คสภาพรถ ${N} รายการ\nทะเบียน: ${f.plate||'-'}  รุ่น: ${f.model||'-'}\nเลขไมล์: ${f.km||'-'} กม.  วันที่: ${fmtDate(f.date)}  ผู้ตรวจ: ${f.who||'-'}\n`;
@@ -422,8 +423,8 @@ function paint(ctx,r,draw){
  const bw=(W-2*P-24)/3;[['ควรทำ',c.bad,'#ffd9d6'],['ยังพอใช้ได้',c.warn,'#ffefbd'],['ดีอยู่',c.ok,'#ccf2da']].forEach((b,i)=>{const X=P+i*(bw+12);box(X,y,bw,84,b[2]);txt(String(b[1]),X+20,y+56,'600 44px '+K);txt(b[0],X+96,y+52,'24px '+F)});y+=96;
  groups(r).forEach(o=>{const s=partStatus(o);y+=22;box(P,y,W-2*P,46,'#e8f1fa');box(P,y,6,46,'#1e74bc');
   txt(o.g.t,P+18,y+32,'600 25px '+K);txt(s[1],W-P-14,y+31,'600 22px '+F,{'c-bad':'#b3261e','c-warn':'#8a5a00','c-ok':'#0e6b37'}[s[0]]||'#545b69','right');y+=50;
-  o.bad.forEach(i=>para('✗ ควรทำ: '+i.n+extra(r,i),P+18,W-2*P-36,'600 23px '+F,'#b3261e',34));
-  o.warn.forEach(i=>para('△ ยังพอใช้ได้: '+i.n+extra(r,i),P+18,W-2*P-36,'23px '+F,'#7a5200',34));
+  o.bad.forEach(i=>para('✗ ควรทำ: '+i.n+extraC(r,i),P+18,W-2*P-36,'600 23px '+F,'#b3261e',34));
+  o.warn.forEach(i=>para('△ ยังพอใช้ได้: '+i.n+extraC(r,i),P+18,W-2*P-36,'23px '+F,'#7a5200',34));
   if(o.ok.length)para('✓ ดีอยู่ '+o.ok.length+' รายการ: '+o.ok.map(i=>i.n).join(', '),P+18,W-2*P-36,'20px '+F,'#0e6b37',30);
   if(o.todo)para('ยังไม่ตรวจ '+o.todo+' รายการ',P+18,W-2*P-36,'20px '+F,'#545b69',30)});
  y+=30;if(c.cost){box(P,y,W-2*P,64,'#1e74bc');txt('ค่าใช้จ่ายรวมประมาณ',P+22,y+42,'600 26px '+K,'#fff');txt(c.cost.toLocaleString('th-TH')+' บาท',W-P-22,y+43,'600 30px '+K,'#fff','right');y+=84}
