@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1e74bc">
 <title>ตรวจเช็ครถ</title>
-<meta name="claude:search" content="โปรแกรมตรวจเช็คสภาพรถยนต์ 61 รายการของอู่ ใช้ได้บนคอม มือถือ และ iPad กดเลือกดีอยู่ ยังพอใช้ได้ หรือควรทำทีละข้อ จดหมายเหตุ ค่าใช้จ่าย และกิโลครั้งถัดไป แผนผังรถมุมบนเปลี่ยนสีตามผลตรวจ มีประวัติงาน สรุปผลแยกตามส่วนของรถ และออกใบรายงานเป็นรูปภาพหรือไฟล์ Excel คล้ายใบตรวจเช็คของศูนย์บริการ">
+<meta name="claude:search" content="โปรแกรมตรวจเช็คสภาพรถยนต์ 61 รายการของอู่ ใช้ได้บนคอม มือถือ และ iPad กดเลือกดีอยู่ ยังพอใช้ได้ หรือควรเปลี่ยนทีละข้อ จดหมายเหตุ ค่าใช้จ่าย และกิโลครั้งถัดไป แผนผังรถมุมบนเปลี่ยนสีตามผลตรวจ มีประวัติงาน สรุปผลแยกตามส่วนของรถ และออกใบรายงานเป็นรูปภาพหรือไฟล์ Excel คล้ายใบตรวจเช็คของศูนย์บริการ">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;600&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -83,6 +83,13 @@ button{cursor:pointer}
 .ex{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:8px}
 .ex input{min-height:42px;padding:6px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);font-size:16px}
 .ex .n{flex:1 1 14em}.ex .p{flex:0 1 8em}.ex .k{flex:0 1 9em;background:#fff8dc}
+.mw{position:relative;display:flex;min-width:0}.mw>input{flex:1;min-width:0;width:100%;padding-right:46px!important}
+.ex .mw.m-n{flex:1 1 14em}.ex .mw.m-p{flex:0 1 9em}.ex .mw.m-k{flex:0 1 10em}
+.mic{position:absolute;right:3px;top:50%;transform:translateY(-50%);width:40px;height:36px;border:0;border-radius:8px;background:transparent;color:var(--blue);display:grid;place-items:center;padding:0;cursor:pointer}
+.mic svg{width:22px;height:22px}.mic:hover{background:#e8f1fa}
+.mic.on{background:var(--bad);color:#fff;animation:micp 1s infinite}
+@keyframes micp{50%{box-shadow:0 0 0 6px rgba(210,48,42,.25)}}
+.nomic .mic{display:none}.nomic .mw>input{padding-right:10px!important}
 .it.s-bad{box-shadow:inset 5px 0 0 var(--bad);padding-left:9px}.it.s-warn{box-shadow:inset 5px 0 0 #ffc93d;padding-left:9px}
 .empty{padding:24px;text-align:center;color:var(--mut);background:var(--card);border-radius:12px}
 .mbar{display:none}
@@ -154,7 +161,7 @@ button{cursor:pointer}
           <p class="verdict" id="verdict"></p>
         </div>
       </div>
-      <div class="cnt"><div><b id="cOk">0</b>ดีอยู่</div><div><b id="cWarn">0</b>ยังพอใช้ได้</div><div><b id="cBad">0</b>ควรทำ</div></div>
+      <div class="cnt"><div><b id="cOk">0</b>ดีอยู่</div><div><b id="cWarn">0</b>ยังพอใช้ได้</div><div><b id="cBad">0</b>ควรเปลี่ยน</div></div>
       <div class="legend" id="legend"></div>
     </aside>
 
@@ -165,7 +172,7 @@ button{cursor:pointer}
       <div class="filt" id="filt">
         <button data-f="all" aria-pressed="true">ทั้งหมด</button>
         <button data-f="todo" aria-pressed="false">ยังไม่ตรวจ</button>
-        <button data-f="issue" aria-pressed="false">ควรทำ / พอใช้</button>
+        <button data-f="issue" aria-pressed="false">ควรเปลี่ยน / พอใช้</button>
       </div>
       <div id="list"></div>
       <div class="empty" id="empty" hidden>ไม่มีรายการในตัวกรองนี้</div>
@@ -246,7 +253,7 @@ const G=[
 ];
 const ITEMS=[];G.forEach(g=>g.items.forEach(([n,h,k])=>ITEMS.push({no:ITEMS.length+1,g:g.id,n,h,k})));
 const N=ITEMS.length;
-const LBL={ok:'ดีอยู่',warn:'ยังพอใช้ได้',bad:'ควรทำ'};
+const LBL={ok:'ดีอยู่',warn:'ยังพอใช้ได้',bad:'ควรเปลี่ยน'};
 const INFO=[['job','เลขที่ใบงาน'],['plate','ทะเบียนรถ'],['model','ยี่ห้อ / รุ่น'],['vin','เลขตัวถัง (VIN)'],['km','เลขไมล์ (กม.)','numeric'],['owner','ชื่อเจ้าของรถ'],['tel','เบอร์โทร','tel'],['who','ผู้ตรวจ'],['date','วันที่ตรวจ','date']];
 const FUEL=['1/4','1/2','3/4','เต็ม'];
 const KEY='jjt.carcheck.v2';
@@ -324,13 +331,39 @@ function renderStatic(){
   ITEMS.filter(i=>i.g===g.id).map(i=>`<div class="it" id="it-${i.no}"><div class="no">${i.no}</div><div><div class="nm">${i.n}</div><div class="hint">${i.h}</div></div>
   <div class="seg" role="group" aria-label="ผลตรวจ ${i.n}">${['ok','warn','bad'].map(k=>`<button class="${k}" data-no="${i.no}" data-k="${k}">${LBL[k]}</button>`).join('')}</div>
   <div class="ex"><input class="n" data-f="n" data-i="${i.no}" placeholder="หมายเหตุ / สิ่งที่พบ" aria-label="หมายเหตุข้อ ${i.no}">${i.k?`<input class="k" data-f="k" data-i="${i.no}" inputmode="numeric" placeholder="กม. ครั้งถัดไป" aria-label="กม. ครั้งถัดไปข้อ ${i.no}">`:''}<input class="p" data-f="p" data-i="${i.no}" inputmode="decimal" placeholder="ราคา (บาท)" aria-label="ค่าใช้จ่ายข้อ ${i.no}"></div></div>`).join('')+`</section>`).join('');
+ addMics();
+}
+// ---------- voice typing ----------
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const MICSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+function addMics(){
+ if(!SR)document.body.classList.add('nomic');
+ document.querySelectorAll('#info input:not([type=date]),.ex input').forEach(inp=>{
+  if(inp.parentElement.classList.contains('mw'))return;
+  const w=document.createElement('span');w.className='mw'+(inp.className?' m-'+inp.className:'');inp.parentNode.insertBefore(w,inp);w.appendChild(inp);
+  const b=document.createElement('button');b.type='button';b.className='mic';b.dataset.mic='1';b.title='พูดเพื่อพิมพ์';b.setAttribute('aria-label','พูดเพื่อพิมพ์ '+(inp.getAttribute('aria-label')||inp.closest('label')?.firstChild?.textContent||''));b.innerHTML=MICSVG;w.appendChild(b)});
+}
+let rec=null,recBtn=null;
+function stopMic(){if(rec){try{rec.stop()}catch(e){}}}
+function startMic(btn){
+ if(!SR){toast('เครื่องนี้ไม่รองรับ ให้กดไมค์บนแป้นพิมพ์แทน');return}
+ if(rec){const same=recBtn===btn;stopMic();if(same)return}
+ const inp=btn.parentElement.querySelector('input');const num=/numeric|decimal|tel/.test(inp.getAttribute('inputmode')||'');
+ const base=inp.value;const r=new SR();r.lang='th-TH';r.interimResults=true;r.continuous=false;r.maxAlternatives=1;
+ rec=r;recBtn=btn;btn.classList.add('on');toast('พูดได้เลย…');
+ const put=t=>{t=t.trim();if(num){const d=t.replace(/[,\s]/g,'').match(/\d+(\.\d+)?/g);t=d?d.join(''):t}
+  inp.value=num?(t||base):(base&&t?base.replace(/\s+$/,'')+' '+t:(base||t));inp.dispatchEvent(new Event('input',{bubbles:true}))};
+ r.onresult=e=>{let t='';for(let i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;put(t)};
+ r.onerror=e=>{toast(e.error==='not-allowed'||e.error==='service-not-allowed'?'ยังไม่ได้อนุญาตไมโครโฟน ให้กดอนุญาตในเบราว์เซอร์':e.error==='no-speech'?'ไม่ได้ยินเสียง ลองกดแล้วพูดใหม่':'ใช้เสียงไม่ได้ตอนนี้ ลองใหม่อีกครั้ง')};
+ r.onend=()=>{btn.classList.remove('on');if(rec===r){rec=null;recBtn=null}touch()};
+ try{r.start()}catch(e){btn.classList.remove('on');rec=null;recBtn=null;toast('ใช้เสียงไม่ได้ตอนนี้ ลองใหม่อีกครั้ง')}
 }
 function fillInputs(){
  document.querySelectorAll('[data-info]').forEach(e=>{if(document.activeElement!==e)e.value=cur.info[e.dataset.info]||''});
  document.querySelectorAll('.ex input').forEach(e=>{if(document.activeElement!==e)e.value=cur[e.dataset.f][e.dataset.i]||''});
 }
 function counts(r){const c={ok:0,warn:0,bad:0};ITEMS.forEach(i=>{const v=r.s[i.no];if(c[v]!==undefined)c[v]++});c.done=c.ok+c.warn+c.bad;c.cost=Object.values(r.p||{}).reduce((a,b)=>a+num(b),0);return c}
-function verdict(c){if(c.bad)return['v-bad',`มี ${c.bad} เรื่องควรทำ`+(c.done<N?` (ยังไม่ตรวจ ${N-c.done} รายการ)`:'')];if(c.done<N)return['v-todo',c.done?`เหลืออีก ${N-c.done} รายการ`:'เริ่มจากห้องเครื่องได้เลย'];if(c.warn)return['v-warn',`ใช้งานได้ มี ${c.warn} เรื่องยังพอใช้ได้ ควรติดตาม`];return['v-ok','รถอยู่ในสภาพดี พร้อมใช้งาน']}
+function verdict(c){if(c.bad)return['v-bad',`มี ${c.bad} เรื่องควรเปลี่ยน`+(c.done<N?` (ยังไม่ตรวจ ${N-c.done} รายการ)`:'')];if(c.done<N)return['v-todo',c.done?`เหลืออีก ${N-c.done} รายการ`:'เริ่มจากห้องเครื่องได้เลย'];if(c.warn)return['v-warn',`ใช้งานได้ มี ${c.warn} เรื่องยังพอใช้ได้ ควรติดตาม`];return['v-ok','รถอยู่ในสภาพดี พร้อมใช้งาน']}
 const worst=v=>v.includes('bad')?'bad':v.includes('warn')?'warn':v.length&&v.every(x=>x==='ok')?'ok':'';
 function update(){
  const c=counts(cur);
@@ -344,7 +377,7 @@ function update(){
  $('empty').hidden=any;
  document.querySelectorAll('.car .z').forEach(z=>z.setAttribute('class','z '+worst(zs[z.dataset.z]||[])));
  $('legend').innerHTML=G.map(g=>`<button data-go="${g.id}"><i class="${gs[g.id]}"></i>${g.t}${gs[g.id]?' · '+LBL[gs[g.id]]:''}</button>`).join('');
- $('done').textContent=c.done;$('mtxt').textContent=`${c.done}/${N}`+(c.bad?` · ควรทำ ${c.bad}`:'');
+ $('done').textContent=c.done;$('mtxt').textContent=`${c.done}/${N}`+(c.bad?` · ควรเปลี่ยน ${c.bad}`:'');
  $('cOk').textContent=c.ok;$('cWarn').textContent=c.warn;$('cBad').textContent=c.bad;
  const bar=`<span style="width:${c.ok/N*100}%;background:#3ccf7d"></span><span style="width:${c.warn/N*100}%;background:#ffc93d"></span><span style="width:${c.bad/N*100}%;background:#ff5a4f"></span>`;
  $('bar1').innerHTML=bar;$('bar2').innerHTML=bar;
@@ -358,14 +391,14 @@ function load(r){cur=norm(JSON.parse(JSON.stringify(r)));undo=[];saveLocal();fil
 
 // ---------- summary, report, files ----------
 function groups(r){return G.map(g=>{const o={g,ok:[],warn:[],bad:[],todo:0};ITEMS.filter(i=>i.g===g.id).forEach(i=>{const v=r.s[i.no];if(o[v])o[v].push(i);else o.todo++});return o})}
-function partStatus(o){const n=o.ok.length+o.warn.length+o.bad.length+o.todo;return o.bad.length?['c-bad','มีเรื่องควรทำ']:o.warn.length?['c-warn','ยังพอใช้ได้']:o.todo===n?['','ยังไม่ตรวจ']:o.todo?['','ตรวจแล้ว '+(n-o.todo)+'/'+n]:['c-ok','ดีอยู่ทั้งหมด']}
+function partStatus(o){const n=o.ok.length+o.warn.length+o.bad.length+o.todo;return o.bad.length?['c-bad','มีเรื่องควรเปลี่ยน']:o.warn.length?['c-warn','ยังพอใช้ได้']:o.todo===n?['','ยังไม่ตรวจ']:o.todo?['','ตรวจแล้ว '+(n-o.todo)+'/'+n]:['c-ok','ดีอยู่ทั้งหมด']}
 const extra=(r,i)=>(r.n[i.no]?' — '+r.n[i.no]:'')+(r.k[i.no]?' (ครั้งถัดไป '+r.k[i.no]+' กม.)':'')+(r.p[i.no]?' ['+num(r.p[i.no]).toLocaleString('th-TH')+' บ.]':'');
 const extraC=(r,i)=>(r.n[i.no]?' — '+r.n[i.no]:'')+(r.k[i.no]?' (ครั้งถัดไป '+r.k[i.no]+' กม.)':'');
 function reportText(r){
  const f=r.info,c=counts(r);
  let t=`JJT • ผลตรวจเช็คสภาพรถ ${N} รายการ\nทะเบียน: ${f.plate||'-'}  รุ่น: ${f.model||'-'}\nเลขไมล์: ${f.km||'-'} กม.  วันที่: ${fmtDate(f.date)}  ผู้ตรวจ: ${f.who||'-'}\n`;
- t+=`ผลประเมิน: ${verdict(c)[1]}\nควรทำ ${c.bad} • ยังพอใช้ได้ ${c.warn} • ดีอยู่ ${c.ok}\n`;
- groups(r).forEach(o=>{if(o.bad.length||o.warn.length){t+=`\n[${o.g.t}]\n`;o.bad.forEach(i=>t+=`  ✗ ควรทำ: ${i.n}${extra(r,i)}\n`);o.warn.forEach(i=>t+=`  △ พอใช้: ${i.n}${extra(r,i)}\n`)}});
+ t+=`ผลประเมิน: ${verdict(c)[1]}\nควรเปลี่ยน ${c.bad} • ยังพอใช้ได้ ${c.warn} • ดีอยู่ ${c.ok}\n`;
+ groups(r).forEach(o=>{if(o.bad.length||o.warn.length){t+=`\n[${o.g.t}]\n`;o.bad.forEach(i=>t+=`  ✗ ควรเปลี่ยน: ${i.n}${extra(r,i)}\n`);o.warn.forEach(i=>t+=`  △ พอใช้: ${i.n}${extra(r,i)}\n`)}});
  if(c.cost)t+=`\nค่าใช้จ่ายรวมประมาณ ${c.cost.toLocaleString('th-TH')} บาท\n`;
  return t;
 }
@@ -377,8 +410,8 @@ function renderSum(){
  openPane('sum',`<h3>สรุปผล <button class="btn" data-x>ปิด</button></h3>
  <div><b style="font-size:19px">${esc(r.info.plate||'ไม่ระบุทะเบียน')}</b> ${esc(r.info.model||'')}<div style="color:var(--mut);font-size:14px">${fmtDate(r.info.date)}${r.info.km?' • '+esc(r.info.km)+' กม.':''}${r.info.who?' • ผู้ตรวจ '+esc(r.info.who):''}${r.fuel?' • น้ำมัน '+esc(r.fuel):''}${r.status==='done'?' • จบงานแล้ว':''}</div></div>
  <div class="vd ${vc}">${esc(vt)}</div>
- <div style="font-weight:600">ควรทำ ${c.bad} • ยังพอใช้ได้ ${c.warn} • ดีอยู่ ${c.ok} • ค่าใช้จ่ายรวม ${c.cost.toLocaleString('th-TH')} บาท</div>
- ${groups(r).map(o=>{const s=partStatus(o);return`<div class="ps"><h4 class="${s[0]}"><span>${o.g.t}</span><span style="font-size:14px">${s[1]}</span></h4><div class="cols"><div class="c-bad"><b>ควรทำ (${o.bad.length})</b>${li(o.bad)}</div><div class="c-warn"><b>ยังพอใช้ได้ (${o.warn.length})</b>${li(o.warn)}</div><div class="c-ok"><b>ดีอยู่ (${o.ok.length})</b>${li(o.ok)}</div></div></div>`}).join('')}
+ <div style="font-weight:600">ควรเปลี่ยน ${c.bad} • ยังพอใช้ได้ ${c.warn} • ดีอยู่ ${c.ok} • ค่าใช้จ่ายรวม ${c.cost.toLocaleString('th-TH')} บาท</div>
+ ${groups(r).map(o=>{const s=partStatus(o);return`<div class="ps"><h4 class="${s[0]}"><span>${o.g.t}</span><span style="font-size:14px">${s[1]}</span></h4><div class="cols"><div class="c-bad"><b>ควรเปลี่ยน (${o.bad.length})</b>${li(o.bad)}</div><div class="c-warn"><b>ยังพอใช้ได้ (${o.warn.length})</b>${li(o.warn)}</div><div class="c-ok"><b>ดีอยู่ (${o.ok.length})</b>${li(o.ok)}</div></div></div>`}).join('')}
  <div class="acts" style="margin-top:14px">
   <button class="btn pri" data-finish>จบงานและบันทึก</button>
   <button class="btn" data-img>บันทึกใบรายงาน (รูปภาพ ส่ง LINE ได้)</button>
@@ -420,10 +453,10 @@ function paint(ctx,r,draw){
  for(let i=0;i<info.length;i+=2){y+=38;[info[i],info[i+1]].forEach((x,j)=>{if(!x)return;const X=P+j*(W-2*P)/2;txt(x[0],X,y,'22px '+F,'#545b69');txt(String(x[1]).slice(0,30),X+150,y,'600 24px '+F)})}
  y+=26;const[vc,vt]=verdict(c);box(P,y,W-2*P,70,{'v-bad':'#ffd9d6','v-warn':'#ffefbd','v-ok':'#ccf2da','v-todo':'#eef2f7'}[vc]);
  txt(vt,P+22,y+46,'600 30px '+K);y+=88;
- const bw=(W-2*P-24)/3;[['ควรทำ',c.bad,'#ffd9d6'],['ยังพอใช้ได้',c.warn,'#ffefbd'],['ดีอยู่',c.ok,'#ccf2da']].forEach((b,i)=>{const X=P+i*(bw+12);box(X,y,bw,84,b[2]);txt(String(b[1]),X+20,y+56,'600 44px '+K);txt(b[0],X+96,y+52,'24px '+F)});y+=96;
+ const bw=(W-2*P-24)/3;[['ควรเปลี่ยน',c.bad,'#ffd9d6'],['ยังพอใช้ได้',c.warn,'#ffefbd'],['ดีอยู่',c.ok,'#ccf2da']].forEach((b,i)=>{const X=P+i*(bw+12);box(X,y,bw,84,b[2]);txt(String(b[1]),X+20,y+56,'600 44px '+K);txt(b[0],X+96,y+52,'24px '+F)});y+=96;
  groups(r).forEach(o=>{const s=partStatus(o);y+=22;box(P,y,W-2*P,46,'#e8f1fa');box(P,y,6,46,'#1e74bc');
   txt(o.g.t,P+18,y+32,'600 25px '+K);txt(s[1],W-P-14,y+31,'600 22px '+F,{'c-bad':'#b3261e','c-warn':'#8a5a00','c-ok':'#0e6b37'}[s[0]]||'#545b69','right');y+=50;
-  o.bad.forEach(i=>para('✗ ควรทำ: '+i.n+extraC(r,i),P+18,W-2*P-36,'600 23px '+F,'#b3261e',34));
+  o.bad.forEach(i=>para('✗ ควรเปลี่ยน: '+i.n+extraC(r,i),P+18,W-2*P-36,'600 23px '+F,'#b3261e',34));
   o.warn.forEach(i=>para('△ ยังพอใช้ได้: '+i.n+extraC(r,i),P+18,W-2*P-36,'23px '+F,'#7a5200',34));
   if(o.ok.length)para('✓ ดีอยู่ '+o.ok.length+' รายการ: '+o.ok.map(i=>i.n).join(', '),P+18,W-2*P-36,'20px '+F,'#0e6b37',30);
   if(o.todo)para('ยังไม่ตรวจ '+o.todo+' รายการ',P+18,W-2*P-36,'20px '+F,'#545b69',30)});
@@ -448,6 +481,7 @@ document.addEventListener('input',e=>{const t=e.target;
 document.addEventListener('focusout',e=>{if(e.target.closest&&e.target.closest('main'))flush()});
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button,.z');if(!b)return;const d=b.dataset;
+ if(d.mic){e.preventDefault();startMic(b);return}
  if(d.no){push();cur.s[d.no]=cur.s[d.no]===d.k?undefined:d.k;if(!cur.s[d.no])delete cur.s[d.no];update();touch();return}
  if(d.all){push();ITEMS.filter(i=>i.g===d.all&&!cur.s[i.no]).forEach(i=>cur.s[i.no]='ok');update();touch();toast('ตั้งข้อที่ยังไม่ตรวจในหมวดนี้เป็น “ดีอยู่” แล้ว');return}
  if(d.fuel){push();cur.fuel=cur.fuel===d.fuel?'':d.fuel;update();touch();return}
