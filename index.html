@@ -89,7 +89,7 @@ button{cursor:pointer}
 .mic svg{width:22px;height:22px}.mic:hover{background:#e8f1fa}
 .mic.on{background:var(--bad);color:#fff;animation:micp 1s infinite}
 @keyframes micp{50%{box-shadow:0 0 0 6px rgba(210,48,42,.25)}}
-#micbar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%) translateY(150%);width:min(560px,calc(100% - 24px));background:#111418;color:#fff;border-radius:14px;padding:12px 16px;z-index:60;box-shadow:0 8px 30px rgba(0,0,0,.3);transition:transform .2s;display:grid;gap:4px;font-size:16px}#micbar.on{transform:translateX(-50%)}#micbar b{color:#ff8a80;font-size:14px}#micbar span{min-height:1.4em}
+#micbar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%) translateY(150%);width:min(560px,calc(100% - 24px));background:#111418;color:#fff;border-radius:14px;padding:12px 16px;z-index:60;box-shadow:0 8px 30px rgba(0,0,0,.3);transition:transform .2s;display:grid;gap:4px;font-size:16px}#micbar.on{transform:translateX(-50%)}#micbar b{color:#ff8a80;font-size:14px}input.live{border-color:var(--bad)!important;background:#fff5f4!important}#micbar span{min-height:1.4em}
 .nomic .mic{display:none}.nomic .mw>input{padding-right:10px!important}
 .it.s-bad{box-shadow:inset 5px 0 0 var(--bad);padding-left:9px}.it.s-warn{box-shadow:inset 5px 0 0 #ffc93d;padding-left:9px}
 .empty{padding:24px;text-align:center;color:var(--mut);background:var(--card);border-radius:12px}
@@ -366,18 +366,19 @@ function startMic(btn){
  if(!SR){toast('เครื่องนี้ไม่รองรับ ให้กดไมค์บนแป้นพิมพ์แทน');return}
  if(mic){if(mic.btn!==btn)nextBtn=btn;mic.stop();return}
  const inp=btn.parentElement.querySelector('input'),mode=inp.getAttribute('inputmode')||'';
- const m={btn,inp,done:'',part:'',stopping:false,r:null,err:''};mic=m;btn.classList.add('on');micBar('');
+ const m={btn,inp,base:inp.value.trim(),done:'',part:'',stopping:false,r:null,err:''};mic=m;btn.classList.add('on');micBar('');
  m.stop=()=>{m.stopping=true;try{m.r.stop()}catch(e){finish()}};
  const finish=()=>{if(mic!==m)return;mic=null;btn.classList.remove('on');micBar(null);
-  let t=(m.done+' '+m.part).replace(/\s+/g,' ').trim();
+  let t=(m.done+' '+m.part).replace(/\s+/g,' ').trim();inp.classList.remove('live');
   if(t){if(/numeric|decimal|tel/.test(mode)){const n=thNum(t,mode==='tel');if(n!==null)t=n;inp.value=t}
-   else inp.value=inp.value.trim()?inp.value.trim()+' '+t:t;
+   else inp.value=m.base?m.base+' '+t:t;
    inp.dispatchEvent(new Event('input',{bubbles:true}));touch();flush();toast('พิมพ์แล้ว: '+t.slice(0,40))}
-  else toast(m.err||'ไม่ได้ยินเสียง ลองกดไมค์แล้วพูดใหม่');
+  else{inp.value=m.base;toast(m.err||'ไม่ได้ยินเสียง ลองกดไมค์แล้วพูดใหม่')}
   if(nextBtn){const n=nextBtn;nextBtn=null;setTimeout(()=>startMic(n),250)}};
  const run=()=>{const r=new SR();m.r=r;r.lang='th-TH';r.interimResults=true;r.continuous=!ANDROID;r.maxAlternatives=1;let fin='';
   r.onresult=e=>{let f='',p='';for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i][0].transcript;if(e.results[i].isFinal)f+=x+' ';else p+=x}
-   if(f){fin=ANDROID?f:fin+f}m.part=(fin+p).trim();micBar((m.done+' '+m.part).trim())};
+   if(f){fin=ANDROID?f:fin+f}m.part=(fin+p).trim();const live=(m.done+' '+m.part).replace(/\s+/g,' ').trim();micBar(live);
+   if(live){inp.classList.add('live');inp.value=/numeric|decimal|tel/.test(mode)?live:(m.base?m.base+' '+live:live)}};
   r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){m.err='ยังไม่ได้อนุญาตไมโครโฟน ให้กดอนุญาตในเบราว์เซอร์';m.stopping=true}
    else if(e.error==='audio-capture'){m.err='หาไมโครโฟนไม่เจอ';m.stopping=true}
    else if(e.error==='network'){m.err='ต้องต่ออินเทอร์เน็ตถึงจะใช้เสียงได้';m.stopping=true}};
