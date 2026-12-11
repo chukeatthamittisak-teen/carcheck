@@ -346,6 +346,7 @@ function addMics(){
 }
 // Press mic = start listening (keeps listening through pauses). Press again = stop, then the text is typed into the field.
 const ANDROID=/Android/i.test(navigator.userAgent);
+const IOS=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const THD={'ศูนย์':0,'หนึ่ง':1,'เอ็ด':1,'สอง':2,'ยี่':2,'สาม':3,'สี่':4,'ห้า':5,'หก':6,'เจ็ด':7,'แปด':8,'เก้า':9},THU={'สิบ':10,'ร้อย':100,'พัน':1000,'หมื่น':1e4,'แสน':1e5};
 function thNum(s,tel){
  s=String(s).replace(/[,\s]/g,'').replace(/บาท|กิโลเมตร|กิโล|กม\.?|ครับ|ค่ะ|คะ|นะ/g,'');
@@ -359,32 +360,39 @@ function thNum(s,tel){
   if(s.startsWith('ล้าน',i)){tot=(tot+sec+(d||0))*1e6;sec=0;d=null;i+=4;ok=true;continue}
   i++}
  return ok?String(tot+sec+(d||0)):null}
-let mic=null,nextBtn=null;
+let mic=null,nextBtn=null,lastRec=null;
 function micBar(t){let b=$('micbar');if(!b){b=document.createElement('div');b.id='micbar';document.body.appendChild(b)}
  if(t===null){b.classList.remove('on');return}b.innerHTML='<b>🎤 กำลังฟัง… กดไมค์อีกครั้งเมื่อพูดจบ</b><span></span>';b.querySelector('span').textContent=t||'';b.classList.add('on')}
 function startMic(btn){
  if(!SR){toast('เครื่องนี้ไม่รองรับ ให้กดไมค์บนแป้นพิมพ์แทน');return}
- if(mic){if(mic.btn!==btn)nextBtn=btn;mic.stop();return}
+ if(mic){if(mic.btn!==btn)nextBtn=btn;if(mic.stopping)mic.force();else mic.stop();return}
  const inp=btn.parentElement.querySelector('input'),mode=inp.getAttribute('inputmode')||'';
- const m={btn,inp,base:inp.value.trim(),done:'',part:'',stopping:false,r:null,err:''};mic=m;btn.classList.add('on');micBar('');
- m.stop=()=>{m.stopping=true;try{m.r.stop()}catch(e){finish()}};
- const finish=()=>{if(mic!==m)return;mic=null;btn.classList.remove('on');micBar(null);
+ const m={btn,inp,base:inp.value.trim(),done:'',part:'',stopping:false,started:false,r:null,err:'',wd:null};mic=m;btn.classList.add('on');micBar('');
+ // never let the mic hang: if the phone does not end listening by itself, end it ourselves
+ m.force=()=>{try{m.r&&m.r.abort()}catch(e){}finish()};
+ m.stop=()=>{m.stopping=true;clearTimeout(m.wd);m.wd=setTimeout(m.force,1500);try{m.r.stop()}catch(e){finish()}};
+ const finish=()=>{if(mic!==m)return;mic=null;clearTimeout(m.wd);clearTimeout(m.sw);btn.classList.remove('on');micBar(null);
   let t=(m.done+' '+m.part).replace(/\s+/g,' ').trim();inp.classList.remove('live');
   if(t){if(/numeric|decimal|tel/.test(mode)){const n=thNum(t,mode==='tel');if(n!==null)t=n;inp.value=t}
    else inp.value=m.base?m.base+' '+t:t;
    inp.dispatchEvent(new Event('input',{bubbles:true}));touch();flush();toast('พิมพ์แล้ว: '+t.slice(0,40))}
   else{inp.value=m.base;toast(m.err||'ไม่ได้ยินเสียง ลองกดไมค์แล้วพูดใหม่')}
   if(nextBtn){const n=nextBtn;nextBtn=null;setTimeout(()=>startMic(n),250)}};
- const run=()=>{const r=new SR();m.r=r;r.lang='th-TH';r.interimResults=true;r.continuous=!ANDROID;r.maxAlternatives=1;let fin='';
-  r.onresult=e=>{let f='',p='';for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i][0].transcript;if(e.results[i].isFinal)f+=x+' ';else p+=x}
-   if(f){fin=ANDROID?f:fin+f}m.part=(fin+p).trim();const live=(m.done+' '+m.part).replace(/\s+/g,' ').trim();micBar(live);
+ const run=()=>{if(lastRec){try{lastRec.abort()}catch(e){}}const r=new SR();lastRec=r;m.r=r;r.lang='th-TH';r.interimResults=true;r.continuous=!ANDROID;r.maxAlternatives=1;
+  r.onstart=()=>{m.started=true;clearTimeout(m.sw)};
+  r.onaudiostart=r.onstart;
+  // whole text of this listening session (works for iPhone, which repeats earlier words in every update)
+  r.onresult=e=>{let t='';for(let i=0;i<e.results.length;i++){const x=e.results[i][0].transcript.trim();if(!x)continue;if(!t||x.startsWith(t))t=x;else if(!t.endsWith(x))t+=' '+x}
+   m.part=t.trim();const live=(m.done+' '+m.part).replace(/\s+/g,' ').trim();micBar(live);
    if(live){inp.classList.add('live');inp.value=/numeric|decimal|tel/.test(mode)?live:(m.base?m.base+' '+live:live)}};
   r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){m.err='ยังไม่ได้อนุญาตไมโครโฟน ให้กดอนุญาตในเบราว์เซอร์';m.stopping=true}
    else if(e.error==='audio-capture'){m.err='หาไมโครโฟนไม่เจอ';m.stopping=true}
    else if(e.error==='network'){m.err='ต้องต่ออินเทอร์เน็ตถึงจะใช้เสียงได้';m.stopping=true}};
   r.onend=()=>{if(m.part){m.done=(m.done+' '+m.part).trim();m.part=''}
-   if(m.stopping||mic!==m)finish();else setTimeout(()=>{if(m.stopping)finish();else try{run()}catch(e){finish()}},120)};
-  r.start()};
+   // iPhone cannot restart listening by itself, so it types what it heard when it stops
+   if(m.stopping||mic!==m||IOS)finish();else setTimeout(()=>{if(m.stopping)finish();else try{run()}catch(e){finish()}},120)};
+  r.start();
+  clearTimeout(m.sw);m.sw=setTimeout(()=>{if(!m.started&&!m.part&&mic===m){m.err=IOS&&navigator.standalone?'ไมค์ใช้ไม่ได้ในแอปที่เปิดจากหน้าจอโฮม ให้เปิดลิงก์ใน Safari หรือกดไมค์บนแป้นพิมพ์':'ไมค์ไม่ตอบสนอง ลองกดใหม่ หรือกดไมค์บนแป้นพิมพ์แทน';m.force()}},4000)};
  try{run()}catch(e){mic=null;btn.classList.remove('on');micBar(null);toast('ใช้เสียงไม่ได้ตอนนี้ ลองใหม่อีกครั้ง')}
 }
 function fillInputs(){
