@@ -268,11 +268,36 @@ function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify({cur,jobs:DB&&o
 function upsertLocal(r){const i=jobs.findIndex(j=>j.id===r.id);const c=JSON.parse(JSON.stringify(r));if(i>=0)jobs[i]=c;else jobs.unshift(c);jobs.sort((a,b)=>b.updated-a.updated)}
 let wT=null,writing=false,again=false;
 function setSync(t){$('sync').textContent=t}
+// ---------- Google Sheet (when the page runs on its own website) ----------
+const CLOUD_URL='https://script.google.com/macros/s/AKfycbxwKDMQPX2xGlNZAzSe0ricZL6eLfSQU79qg8fGVeyU1Aq0-JlldRhV6vAhRQUeez-3/exec';
+const PINKEY='jjt.carcheck.pin',SYNCKEY='jjt.carcheck.lastsync';
+let PIN='',lastSync=0,cloudBusy=false;try{PIN=localStorage.getItem(PINKEY)||'';lastSync=+localStorage.getItem(SYNCKEY)||0}catch(e){}
+const CLOUD=()=>!DB&&/^https:\/\/script\.google\.com\//.test(CLOUD_URL);
+async function api(body){const r=await fetch(CLOUD_URL,{method:'POST',body:JSON.stringify(Object.assign({pin:PIN},body))});return r.json()}
+const sumOf=r=>{const c=counts(r);return{done:c.done,bad:c.bad,warn:c.warn,ok:c.ok,cost:c.cost,badList:ITEMS.filter(i=>r.s[i.no]==='bad').map(i=>i.n).join(', ')}};
+function askPin(msg){openPane('pin',`<h3>ใส่รหัสร้าน</h3><p style="margin-top:0">${esc(msg||'ใส่รหัสร้านครั้งเดียวต่อเครื่อง เพื่อดูและบันทึกประวัติงานใน Google Sheet ของร้าน')}</p><input class="srch" id="pinIn" type="password" inputmode="numeric" autocomplete="off" placeholder="รหัสร้าน"><div class="acts" style="margin-top:8px"><button class="btn" data-x>ใช้แบบออฟไลน์ก่อน</button><button class="btn pri" data-pinok>ตกลง</button></div>`);setTimeout(()=>{const e=$('pinIn');if(e)e.focus()},50)}
+async function refresh(){
+ if(!CLOUD()||cloudBusy)return;
+ cloudBusy=true;const t0=Date.now();
+ try{const res=await api({action:'list'});
+  if(!res.ok){if(res.error==='pin'){PIN='';try{localStorage.removeItem(PINKEY)}catch(e){}askPin('รหัสร้านไม่ถูกต้อง ลองใหม่อีกครั้ง')}else setSync('เชื่อม Google Sheet ไม่ได้');return}
+  const map=new Map(res.jobs.filter(j=>j&&j.id).map(j=>[j.id,j])),up=[];
+  jobs.forEach(l=>{if(!l||!l.id)return;const c=map.get(l.id);if((l.updated||0)>lastSync&&(!c||(l.updated||0)>(c.updated||0))){map.set(l.id,l);up.push(l)}});
+  for(const l of up){try{await api({action:'save',job:l,sum:sumOf(norm(JSON.parse(JSON.stringify(l))))})}catch(e){}}
+  jobs=[...map.values()].sort((a,b)=>(b.updated||0)-(a.updated||0));
+  lastSync=t0;try{localStorage.setItem(SYNCKEY,String(t0))}catch(e){}
+  saveLocal();setSync('เชื่อม Google Sheet แล้ว ✓ ทุกเครื่องเห็นประวัติเดียวกัน');
+  if(!$('ov').hidden&&$('ov').dataset.v==='hist')renderHist();
+ }catch(e){setSync('ออฟไลน์อยู่ เก็บในเครื่องนี้ก่อน จะส่งขึ้น Google Sheet เมื่อต่อเน็ต')}
+ finally{cloudBusy=false}
+}
 function touch(){cur.updated=Date.now();if(!hasData(cur)){saveLocal();return}
  upsertLocal(cur);saveLocal();
- if(DB){setSync('กำลังบันทึก…');clearTimeout(wT);wT=setTimeout(flush,1200)}}
-async function flush(){clearTimeout(wT);if(!DB||!hasData(cur))return;if(writing){again=true;return}
+ if(DB||CLOUD()){setSync('กำลังบันทึก…');clearTimeout(wT);wT=setTimeout(flush,1200)}}
+async function flush(){clearTimeout(wT);if((!DB&&!CLOUD())||!hasData(cur))return;if(writing){again=true;return}
  writing=true;const r=JSON.parse(JSON.stringify(cur));
+ if(!DB){try{const res=await api({action:'save',job:r,sum:sumOf(r)});setSync(res.ok?'บันทึกลง Google Sheet แล้ว ✓ ทุกเครื่องเห็นงานนี้':res.error==='pin'?'รหัสร้านไม่ถูกต้อง':'บันทึกลง Sheet ไม่ได้ ข้อมูลยังอยู่ในเครื่องนี้')}catch(e){setSync('ออฟไลน์อยู่ เก็บในเครื่องนี้ก่อน จะส่งขึ้น Google Sheet เมื่อต่อเน็ต')}
+  writing=false;if(again){again=false;flush()}return}
  try{await DB.collection('jobs').doc(r.id).set(r);setSync('บันทึกออนไลน์แล้ว ✓ ทุกเครื่องเห็นงานนี้')}
  catch(e){setSync(e&&e.code==='quota_exceeded'?'ที่เก็บข้อมูลเต็ม ลบงานเก่าบางงานก่อน':'บันทึกออนไลน์ไม่ได้ ข้อมูลยังอยู่ในเครื่องนี้')}
  writing=false;if(again){again=false;flush()}}
@@ -362,7 +387,7 @@ function renderSum(){
  </div>`);
 }
 function renderHist(){
- if($('ov').hidden||$('ov').dataset.v!=='hist')openPane('hist',`<h3>ประวัติงาน <button class="btn" data-x>ปิด</button></h3><input class="srch" id="hq" placeholder="ค้นหาทะเบียน รุ่น ชื่อเจ้าของ เลขใบงาน" autocomplete="off"><div style="font-size:13px;color:var(--mut)">${DB&&online?'ข้อมูลออนไลน์ เห็นได้ทุกเครื่องที่เปิดลิงก์นี้':'ข้อมูลเก็บในเครื่องนี้'}</div><div id="hl"></div>`);
+ if($('ov').hidden||$('ov').dataset.v!=='hist')openPane('hist',`<h3>ประวัติงาน <button class="btn" data-x>ปิด</button></h3><input class="srch" id="hq" placeholder="ค้นหาทะเบียน รุ่น ชื่อเจ้าของ เลขใบงาน" autocomplete="off"><div style="font-size:13px;color:var(--mut)">${DB&&online?'ข้อมูลออนไลน์ เห็นได้ทุกเครื่องที่เปิดลิงก์นี้':CLOUD()?'ข้อมูลจาก Google Sheet ของร้าน เห็นได้ทุกเครื่อง':'ข้อมูลเก็บในเครื่องนี้'}</div><div id="hl"></div>`);
  const q=($('hq').value||'').trim().toLowerCase();
  const list=jobs.filter(j=>j&&j.info&&(!q||[j.info.plate,j.info.model,j.info.owner,j.info.job,j.info.tel].some(v=>String(v||'').toLowerCase().includes(q))));
  $('hl').innerHTML=list.length?list.map(j0=>{const j=norm(JSON.parse(JSON.stringify(j0))),c=counts(j),[vc,vt]=verdict(c);return`<div class="hrow"><div class="tx"><b>${esc(j.info.plate||'ไม่ระบุทะเบียน')}</b> ${esc(j.info.model||'')} <span class="tag ${j.status==='done'?vc:'v-todo'}">${j.status==='done'?esc(vt):'ยังไม่จบงาน '+c.done+'/'+N}</span><div>${fmtDate(j.info.date)}${j.info.owner?' • '+esc(j.info.owner):''}${j.info.job?' • ใบงาน '+esc(j.info.job):''}${c.cost?' • '+c.cost.toLocaleString('th-TH')+' บ.':''}</div></div><button class="btn" data-open="${esc(j.id)}">เปิด</button><button class="btn" data-del="${esc(j.id)}">ลบ</button></div>`}).join(''):`<div class="empty">${q?'ไม่พบงานที่ค้นหา':'ยังไม่มีประวัติงาน'}</div>`;
@@ -429,13 +454,15 @@ document.addEventListener('click',async e=>{
  if(d.go||d.z){const gid=d.go||(G.find(g=>g.z===d.z)||{}).id;if(!gid)return;filter='all';$('filt').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.f==='all'));update();$('sec-'+gid).scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});return}
  if(b.id==='bUndo'){if(!undo.length)return;cur=norm(JSON.parse(undo.pop()));fillInputs();update();touch();return}
  if(b.id==='bNew'){await flush();const had=hasData(cur);load(blank());toast(had?'เริ่มงานใหม่แล้ว งานเดิมอยู่ในประวัติงาน':'เริ่มงานใหม่แล้ว');return}
- if(b.id==='bHist'){await flush();renderHist();return}
+ if(b.id==='bHist'){await flush();renderHist();refresh();return}
+ if('pinok' in d){const v=($('pinIn').value||'').trim();if(!v){toast('ใส่รหัสร้านก่อน');return}PIN=v;try{localStorage.setItem(PINKEY,v)}catch(e){}closePane();setSync('กำลังเชื่อม Google Sheet…');await refresh();flush();return}
+ if('pinset' in d){askPin('ใส่รหัสร้านใหม่');return}
  if(b.id==='bSum'||b.id==='bSum2'){renderSum();return}
  if('x' in d){closePane();return}
  if(d.open){const j=jobs.find(x=>x.id===d.open);if(j){await flush();load(j);closePane();toast('เปิดงาน '+(j.info&&j.info.plate||'')+' แล้ว')}return}
  if(d.del){const j=jobs.find(x=>x.id===d.del)||{info:{}};openPane('del',`<h3>ลบงานนี้?</h3><p>${esc(j.info.plate||'ไม่ระบุทะเบียน')} ${esc(j.info.model||'')} — ลบแล้วกู้คืนไม่ได้</p><div class="acts"><button class="btn" data-back>ยกเลิก</button><button class="btn pri" data-delok="${esc(d.del)}">ลบ</button></div>`);return}
  if('back' in d){$('ov').dataset.v='';renderHist();return}
- if(d.delok){const id=d.delok;if(DB){try{await DB.collection('jobs').doc(id).delete()}catch(err){toast('ลบไม่ได้');return}}
+ if(d.delok){const id=d.delok;if(DB){try{await DB.collection('jobs').doc(id).delete()}catch(err){toast('ลบไม่ได้');return}}else if(CLOUD()){try{const res=await api({action:'delete',id});if(!res.ok)throw 0}catch(err){toast('ลบไม่ได้ ต้องต่อเน็ตก่อน');return}}
   jobs=jobs.filter(j=>j.id!==id);saveLocal();if(cur.id===id)load(blank());$('ov').dataset.v='';renderHist();toast('ลบแล้ว');return}
  if('finish' in d){if(!hasData(cur)){toast('ยังไม่มีข้อมูลในงานนี้');return}cur.status='done';touch();await flush();toast('จบงานและบันทึกแล้ว');renderSum();return}
  if('copy' in d){const t=reportText(cur);try{await navigator.clipboard.writeText(t);toast('คัดลอกแล้ว นำไปวางใน LINE ได้เลย')}catch(err){openPane('copy',`<h3>กดค้างเพื่อคัดลอก <button class="btn" data-x>ปิด</button></h3><textarea class="cpy" readonly>${esc(t)}</textarea>`)}return}
@@ -444,6 +471,8 @@ document.addEventListener('click',async e=>{
  if('print' in d){closePane();try{window.print()}catch(err){}return}
 });
 $('ov').addEventListener('click',e=>{if(e.target.id==='ov')closePane()});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='pinIn')document.querySelector('[data-pinok]').click()});
+if(CLOUD()){setSync('กำลังเชื่อม Google Sheet…');refresh();setInterval(()=>{if(document.visibilityState==='visible')refresh()},60000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refresh()})}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ov').hidden)closePane()});
 }
 </script>
