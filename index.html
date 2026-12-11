@@ -98,6 +98,13 @@ button{cursor:pointer}
 .lbox .btn{min-height:52px;font-size:18px}.lmsg{text-align:center;color:var(--mut);margin:0}.lerr{color:var(--bad);min-height:1.3em;text-align:center;font-weight:600}
 .nu{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:10px}
 .lrow{border-bottom:1px solid var(--line);padding:9px 0}.lt{font-size:14px;color:var(--mut)}.lt .la{color:var(--blue);font-weight:600}.ld{font-size:15px;word-break:break-word;margin-top:2px}
+.rep{display:none;align-items:center;gap:8px;min-height:44px;padding:6px 14px 6px 10px;border:2px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font:inherit;font-size:16px;font-weight:600;cursor:pointer}
+.it.s-bad .rep{display:inline-flex}.rep i{width:24px;height:24px;border:2.5px solid #545b69;border-radius:6px;display:grid;place-items:center;font-style:normal;font-size:18px;line-height:1;background:#fff}
+.rep[aria-pressed=true]{background:#e3f6ea;border-color:#2e9e5b;color:#0e6b37}.rep[aria-pressed=true] i{border-color:#2e9e5b;background:#2e9e5b;color:#fff}.rep[aria-pressed=true] i::after{content:"✓"}
+.rot{width:100%;border-collapse:collapse;margin:10px 0;font-size:16px}.rot th{background:var(--blue);color:#fff;text-align:left;padding:8px;font-weight:600}.rot td{border-bottom:1px solid var(--line);padding:8px;vertical-align:middle}.rot td.r,.rot th.r{text-align:right;white-space:nowrap}.rot td.c,.rot th.c{text-align:center}.rot .rep{display:inline-flex}.rot small{display:block;color:var(--mut);font-size:13px}.rot tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
+.roinfo{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:4px 16px;font-size:15px}.roinfo span{color:var(--mut)}
+#roPrint{display:none}
+@media print{body.pro>*:not(#roPrint){display:none!important}body.pro #roPrint{display:block}#roPrint img{width:100%;display:block;break-after:page;page-break-after:always}#roPrint img:last-child{break-after:auto;page-break-after:auto}}
 .nomic .mic{display:none}.nomic .mw>input{padding-right:10px!important}
 .it.s-bad{box-shadow:inset 5px 0 0 var(--bad);padding-left:9px}.it.s-warn{box-shadow:inset 5px 0 0 #ffc93d;padding-left:9px}
 .empty{padding:24px;text-align:center;color:var(--mut);background:var(--card);border-radius:12px}
@@ -142,6 +149,7 @@ button{cursor:pointer}
       <button class="btn" id="bNew">งานใหม่</button>
       <button class="btn" id="bHist">ประวัติงาน</button>
       <button class="btn" id="bUndo" disabled>ย้อนกลับ</button>
+      <button class="btn" id="bRO">ใบสั่งซ่อม</button>
       <button class="btn pri" id="bSum">สรุปผล / จบงาน</button>
     </div>
   </header>
@@ -277,8 +285,8 @@ const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 const fmtDate=d=>{if(!d)return'-';const[y,m,dd]=String(d).split('-').map(Number);if(!y||!m)return String(d);return new Date(y,m-1,dd).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'})};
 const num=v=>parseFloat(String(v||'').replace(/,/g,''))||0;
 let EMB=false;try{EMB=window.self!==window.top}catch(e){EMB=true}
-const blank=()=>({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),status:'draft',created:Date.now(),updated:Date.now(),info:{date:today()},fuel:'',s:{},n:{},p:{},k:{}});
-const norm=r=>{['n','p','k','info','s'].forEach(f=>r[f]=r[f]&&typeof r[f]==='object'?r[f]:{});r.fuel=r.fuel||'';return r};
+const blank=()=>({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),status:'draft',created:Date.now(),updated:Date.now(),info:{date:today()},fuel:'',s:{},n:{},p:{},k:{},r:{}});
+const norm=r=>{['n','p','k','info','s','r'].forEach(f=>r[f]=r[f]&&typeof r[f]==='object'?r[f]:{});r.fuel=r.fuel||'';return r};
 const hasData=r=>Object.keys(r.s).length>0||!!r.fuel||Object.entries(r.info).some(([k,v])=>v&&k!=='date'&&k!=='who')||Object.keys(r.n).length>0;
 
 // ---------- storage: shared online when the page runs on claude.ai, this device otherwise ----------
@@ -399,7 +407,7 @@ function renderStatic(){
  $('list').innerHTML=G.map(g=>`<section class="sec" id="sec-${g.id}"><div class="sech"><h2>${g.t}</h2><span id="sc-${g.id}"></span><button class="btn" data-all="${g.id}">ดีอยู่ทั้งหมวด</button></div>`+
   ITEMS.filter(i=>i.g===g.id).map(i=>`<div class="it" id="it-${i.no}"><div class="no">${i.no}</div><div><div class="nm">${i.n}</div><div class="hint">${i.h}</div></div>
   <div class="seg" role="group" aria-label="ผลตรวจ ${i.n}">${['ok','warn','bad'].map(k=>`<button class="${k}" data-no="${i.no}" data-k="${k}">${LBL[k]}</button>`).join('')}</div>
-  <div class="ex"><input class="n" data-f="n" data-i="${i.no}" placeholder="หมายเหตุ / สิ่งที่พบ" aria-label="หมายเหตุข้อ ${i.no}">${i.k?`<input class="k" data-f="k" data-i="${i.no}" inputmode="numeric" placeholder="กม. ครั้งถัดไป" aria-label="กม. ครั้งถัดไปข้อ ${i.no}">`:''}<input class="p" data-f="p" data-i="${i.no}" inputmode="decimal" placeholder="ราคา (บาท)" aria-label="ค่าใช้จ่ายข้อ ${i.no}"></div></div>`).join('')+`</section>`).join('');
+  <div class="ex"><input class="n" data-f="n" data-i="${i.no}" placeholder="หมายเหตุ / สิ่งที่พบ" aria-label="หมายเหตุข้อ ${i.no}">${i.k?`<input class="k" data-f="k" data-i="${i.no}" inputmode="numeric" placeholder="กม. ครั้งถัดไป" aria-label="กม. ครั้งถัดไปข้อ ${i.no}">`:''}<input class="p" data-f="p" data-i="${i.no}" inputmode="decimal" placeholder="ราคา (บาท)" aria-label="ค่าใช้จ่ายข้อ ${i.no}"><button type="button" class="rep" data-rep="${i.no}" aria-pressed="false" aria-label="ซ่อมแล้ว ข้อ ${i.no}"><i></i>ซ่อมแล้ว</button></div></div>`).join('')+`</section>`).join('');
  addMics();
 }
 // ---------- voice typing ----------
@@ -482,6 +490,7 @@ function update(){
  const c=counts(cur);
  ITEMS.forEach(i=>{const v=cur.s[i.no]||'';const el=$('it-'+i.no);el.className='it'+(v?' s-'+v:'');
   el.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===v));
+  const rb=el.querySelector('.rep');if(rb){const rr=cur.r[i.no];rb.setAttribute('aria-pressed',!!rr);rb.title=rr&&rr.by?'ซ่อมแล้ว โดย '+rr.by:''}
   const show=filter==='all'||(filter==='todo'&&!v)||(filter==='issue'&&(v==='warn'||v==='bad'));el.classList.toggle('hide',!show)});
  let any=false;const zs={},gs={};
  G.forEach(g=>{const its=ITEMS.filter(i=>i.g===g.id);const d=its.filter(i=>cur.s[i.no]).length;$('sc-'+g.id).textContent=`ตรวจแล้ว ${d}/${its.length}`;
@@ -511,7 +520,7 @@ function reportText(r){
  const f=r.info,c=counts(r);
  let t=`JJT • ผลตรวจเช็คสภาพรถ ${N} รายการ\nทะเบียน: ${f.plate||'-'}  รุ่น: ${f.model||'-'}\nเลขไมล์: ${f.km||'-'} กม.  วันที่: ${fmtDate(f.date)}  ผู้ตรวจ: ${f.who||'-'}\n`;
  t+=`ผลประเมิน: ${verdict(c)[1]}\nควรเปลี่ยน ${c.bad} • ยังพอใช้ได้ ${c.warn} • ดีอยู่ ${c.ok}\n`;
- groups(r).forEach(o=>{if(o.bad.length||o.warn.length){t+=`\n[${o.g.t}]\n`;o.bad.forEach(i=>t+=`  ✗ ควรเปลี่ยน: ${i.n}${extra(r,i)}\n`);o.warn.forEach(i=>t+=`  △ พอใช้: ${i.n}${extra(r,i)}\n`)}});
+ groups(r).forEach(o=>{if(o.bad.length||o.warn.length){t+=`\n[${o.g.t}]\n`;o.bad.forEach(i=>t+=r.r[i.no]?`  ✓ ซ่อม/เปลี่ยนแล้ว: ${i.n}${extra(r,i)}\n`:`  ✗ ควรเปลี่ยน: ${i.n}${extra(r,i)}\n`);o.warn.forEach(i=>t+=`  △ พอใช้: ${i.n}${extra(r,i)}\n`)}});
  if(c.cost)t+=`\nค่าใช้จ่ายรวมประมาณ ${c.cost.toLocaleString('th-TH')} บาท\n`;
  return t;
 }
@@ -528,6 +537,7 @@ function renderSum(){
  <div class="acts" style="margin-top:14px">
   <button class="btn pri" data-finish>จบงานและบันทึก</button>
   <button class="btn" data-img>บันทึกใบรายงาน (รูปภาพ ส่ง LINE ได้)</button>
+  <button class="btn" data-ro>ใบสั่งซ่อม / PDF</button>
   <button class="btn" data-copy>คัดลอกข้อความสรุป</button>
   <button class="btn" data-csv>ไฟล์ Excel (CSV)</button>
   ${EMB?'':'<button class="btn" data-print>พิมพ์</button>'}
@@ -550,8 +560,8 @@ async function saveFile(name,blob){
 }
 const fname=(r,ext)=>`JJT_ตรวจรถ_${String(r.info.plate||'ไม่ระบุ').replace(/[\\/:*?"<>|\s]+/g,'_')}_${r.info.date||today()}.${ext}`;
 function csv(r){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',f=r.info;
- const rows=[['เลขที่ใบงาน',f.job],['ทะเบียน',f.plate],['ยี่ห้อ/รุ่น',f.model],['เลขตัวถัง',f.vin],['เลขไมล์',f.km],['เจ้าของรถ',f.owner],['เบอร์โทร',f.tel],['ผู้ตรวจ',f.who],['วันที่',f.date],['ระดับน้ำมัน',r.fuel],[],['ข้อ','หมวด','รายการ','ผลตรวจ','กม.ครั้งถัดไป','ค่าใช้จ่าย','หมายเหตุ']];
- ITEMS.forEach(i=>rows.push([i.no,G.find(g=>g.id===i.g).t,i.n,LBL[r.s[i.no]]||'ยังไม่ตรวจ',r.k[i.no]||'',r.p[i.no]||'',r.n[i.no]||'']));
+ const rows=[['เลขที่ใบงาน',f.job],['ทะเบียน',f.plate],['ยี่ห้อ/รุ่น',f.model],['เลขตัวถัง',f.vin],['เลขไมล์',f.km],['เจ้าของรถ',f.owner],['เบอร์โทร',f.tel],['ผู้ตรวจ',f.who],['วันที่',f.date],['ระดับน้ำมัน',r.fuel],[],['ข้อ','หมวด','รายการ','ผลตรวจ','กม.ครั้งถัดไป','ค่าใช้จ่าย','หมายเหตุ','ซ่อมแล้ว']];
+ ITEMS.forEach(i=>rows.push([i.no,G.find(g=>g.id===i.g).t,i.n,LBL[r.s[i.no]]||'ยังไม่ตรวจ',r.k[i.no]||'',r.p[i.no]||'',r.n[i.no]||'',r.s[i.no]==='bad'?(r.r[i.no]?'ซ่อมแล้ว'+(r.r[i.no].by?' ('+r.r[i.no].by+')':''):'ยังไม่ซ่อม'):'']));
  rows.push([],['','','ค่าใช้จ่ายรวม','','',counts(r).cost]);
  return new Blob(['﻿'+rows.map(x=>x.map(q).join(',')).join('\r\n')],{type:'text/csv'})}
 // report picture, drawn twice: once to measure its height, once to paint
@@ -573,7 +583,7 @@ function paint(ctx,r,draw){
  const bw=(W-2*P-24)/3;[['ควรเปลี่ยน',c.bad,'#ffd9d6'],['ยังพอใช้ได้',c.warn,'#ffefbd'],['ดีอยู่',c.ok,'#ccf2da']].forEach((b,i)=>{const X=P+i*(bw+12);box(X,y,bw,84,b[2]);txt(String(b[1]),X+20,y+56,'600 44px '+K);txt(b[0],X+96,y+52,'24px '+F)});y+=96;
  groups(r).forEach(o=>{const s=partStatus(o);y+=22;box(P,y,W-2*P,46,'#e8f1fa');box(P,y,6,46,'#1e74bc');
   txt(o.g.t,P+18,y+32,'600 25px '+K);txt(s[1],W-P-14,y+31,'600 22px '+F,{'c-bad':'#b3261e','c-warn':'#8a5a00','c-ok':'#0e6b37'}[s[0]]||'#545b69','right');y+=50;
-  o.bad.forEach(i=>para('✗ ควรเปลี่ยน: '+i.n+extraC(r,i),P+18,W-2*P-36,'600 23px '+F,'#b3261e',34));
+  o.bad.forEach(i=>r.r[i.no]?para('✓ ซ่อม/เปลี่ยนแล้ว: '+i.n+extraC(r,i),P+18,W-2*P-36,'600 23px '+F,'#0e6b37',34):para('✗ ควรเปลี่ยน: '+i.n+extraC(r,i),P+18,W-2*P-36,'600 23px '+F,'#b3261e',34));
   o.warn.forEach(i=>para('△ ยังพอใช้ได้: '+i.n+extraC(r,i),P+18,W-2*P-36,'23px '+F,'#7a5200',34));
   if(o.ok.length)para('✓ ดีอยู่ '+o.ok.length+' รายการ: '+o.ok.map(i=>i.n).join(', '),P+18,W-2*P-36,'20px '+F,'#0e6b37',30);
   if(o.todo)para('ยังไม่ตรวจ '+o.todo+' รายการ',P+18,W-2*P-36,'20px '+F,'#545b69',30)});
@@ -588,6 +598,98 @@ async function reportImage(r){
  return new Promise(res=>cv.toBlob(res,'image/png'));
 }
 
+// ---------- repair order (ใบสั่งซ่อม) + PDF ----------
+const roItems=r=>ITEMS.filter(i=>r.s[i.no]==='bad');
+const baht=v=>num(v).toLocaleString('th-TH');
+function renderRO(){
+ const r=cur,f=r.info,bad=roItems(r),warn=ITEMS.filter(i=>r.s[i.no]==='warn'),c=counts(r),fixed=bad.filter(i=>r.r[i.no]).length;
+ const keep=$('ov').dataset.v==='ro'?$('ov').scrollTop:0;
+ openPane('ro',`<h3>ใบสั่งซ่อม <button class="btn" data-x>ปิด</button></h3>
+ <div class="roinfo">${[['เลขที่ใบงาน',f.job],['วันที่',fmtDate(f.date)],['ทะเบียนรถ',f.plate],['ยี่ห้อ / รุ่น',f.model],['เลขไมล์',f.km?f.km+' กม.':''],['เจ้าของรถ',f.owner],['เบอร์โทร',f.tel],['ผู้ตรวจ',f.who]].map(x=>`<div><span>${x[0]}:</span> <b>${esc(x[1]||'-')}</b></div>`).join('')}</div>
+ ${bad.length?`<table class="rot"><thead><tr><th class="c">ลำดับ</th><th>รายการที่ต้องซ่อม / เปลี่ยน</th><th class="c">ซ่อมแล้ว</th></tr></thead><tbody>
+ ${bad.map((i,k)=>{const rr=r.r[i.no];return`<tr><td class="c">${k+1}</td><td><b>${esc(i.n)}</b>${r.n[i.no]?`<small>${esc(r.n[i.no])}</small>`:''}</td><td class="c"><button type="button" class="rep" data-rep="${i.no}" aria-pressed="${!!rr}"><i></i>${rr?'แล้ว':'ยัง'}</button>${rr&&rr.by?`<small>${esc(rr.by)}</small>`:''}</td></tr>`}).join('')}
+ <tr class="tot"><td></td><td>ซ่อมแล้ว</td><td class="c">${fixed}/${bad.length}</td></tr></tbody></table>`
+ :'<div class="empty">ยังไม่มีข้อที่ตรวจเป็น “ควรเปลี่ยน” — กดผลตรวจ “ควรเปลี่ยน” ในรายการก่อน แล้วจะขึ้นในใบสั่งซ่อม</div>'}
+ ${warn.length?`<div style="font-size:15px;margin-top:6px"><b>รายการที่ควรติดตาม (ยังพอใช้ได้):</b> ${warn.map(i=>esc(i.n)).join(', ')}</div>`:''}
+ <div style="font-weight:700;font-size:18px;margin-top:10px">ซ่อมแล้ว ${fixed} จาก ${bad.length} รายการ</div>
+ <div class="acts" style="margin-top:14px"><button class="btn pri" data-ropdf>บันทึกเป็นไฟล์ PDF</button>${EMB?'':'<button class="btn" data-roprint>สั่งพิมพ์</button>'}</div>
+ <p style="font-size:13px;color:var(--mut)">ในไฟล์ PDF / ใบที่พิมพ์ ข้อที่ยังไม่ซ่อมจะเป็นช่องว่าง ☐ ให้ติ๊กด้วยมือได้ พร้อมช่องเซ็นชื่อลูกค้า ช่างผู้ซ่อม และผู้ตรวจรับ</p>`);
+ $('ov').scrollTop=keep}
+
+// draws the repair order as A4 pages (1240 x 1754 px = 150 dpi)
+async function roPages(r){
+ try{await document.fonts.ready}catch(e){}
+ const W=1240,H=1754,M=70,F='"IBM Plex Sans Thai","Leelawadee UI",Tahoma,sans-serif',K='Kanit,'+F,f=r.info,bad=roItems(r),warn=ITEMS.filter(i=>r.s[i.no]==='warn');
+ const pages=[];let g,y;
+ const txt=(s,x,yy,font,col,al)=>{g.font=font;g.fillStyle=col||'#111418';g.textAlign=al||'left';g.fillText(s,x,yy);g.textAlign='left'};
+ const rect=(x,yy,w,h,col)=>{g.fillStyle=col;g.fillRect(x,yy,w,h)};
+ const line=(x1,y1,x2,y2,col,w)=>{g.strokeStyle=col||'#c9d1dc';g.lineWidth=w||2;g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()};
+ const C=[M,M+90,W-M-170,W-M-170,W-M];// column edges: no | item | (no price) | tick
+ const newPage=first=>{const cv=document.createElement('canvas');cv.width=W;cv.height=H;g=cv.getContext('2d');rect(0,0,W,H,'#fff');pages.push(cv);y=M;
+  const logo=$('logo');if(logo.complete&&logo.naturalHeight)g.drawImage(logo,M,y,logo.naturalWidth*(first?90:56)/logo.naturalHeight,first?90:56);
+  txt('ใบสั่งซ่อม',W-M,y+(first?50:38),'600 '+(first?50:34)+'px '+K,'#111418','right');
+  if(first){txt('เลขที่ใบงาน '+(f.job||'-')+'  •  วันที่ '+fmtDate(f.date),W-M,y+88,'24px '+F,'#545b69','right');y+=108}else y+=70;
+  rect(M,y,W-2*M,6,'#1e74bc');y+=22};
+ const head=()=>{rect(M,y,W-2*M,52,'#1e74bc');const t=(s,x,al)=>txt(s,x,y+35,'600 23px '+F,'#fff',al);
+  t('ลำดับ',(C[0]+C[1])/2,'center');t('รายการที่ต้องซ่อม / เปลี่ยน',C[1]+14);t('ซ่อมแล้ว',(C[3]+C[4])/2,'center');y+=52};
+ const room=h=>{if(y+h>H-M-40){newPage(false);return true}return false};
+ newPage(true);
+ const info=[['ทะเบียนรถ',f.plate],['ยี่ห้อ / รุ่น',f.model],['เลขไมล์',f.km?f.km+' กม.':''],['เลขตัวถัง',f.vin],['เจ้าของรถ',f.owner],['เบอร์โทร',f.tel],['ผู้ตรวจ',f.who],['ระดับน้ำมัน',r.fuel]];
+ for(let i=0;i<info.length;i+=2){y+=40;[info[i],info[i+1]].forEach((x,j)=>{const X=M+j*(W-2*M)/2;txt(x[0],X,y,'23px '+F,'#545b69');txt(String(x[1]||'-').slice(0,32),X+160,y,'600 25px '+F)})}
+ y+=30;
+ if(bad.length){head();
+  bad.forEach((i,k)=>{g.font='600 25px '+F;const L1=wrapText(g,i.n,C[2]-C[1]-28);g.font='22px '+F;const L2=r.n[i.no]?wrapText(g,r.n[i.no],C[2]-C[1]-28):[];
+   const rr=r.r[i.no],h=Math.max(96,24+L1.length*34+L2.length*30+(rr&&rr.by?0:0));
+   if(room(h))head();
+   if(k%2)rect(M,y,W-2*M,h,'#f5f8fc');
+   txt(String(k+1),(C[0]+C[1])/2,y+44,'600 25px '+F,'#111418','center');
+   let yy=y+10;L1.forEach(l=>{yy+=32;txt(l,C[1]+14,yy,'600 25px '+F)});L2.forEach(l=>{yy+=30;txt(l,C[1]+14,yy,'22px '+F,'#545b69')});
+
+   const bx=(C[3]+C[4])/2-22,by=y+16;g.strokeStyle='#111418';g.lineWidth=3;g.strokeRect(bx,by,44,44);
+   if(rr){g.strokeStyle='#0e6b37';g.lineWidth=6;g.beginPath();g.moveTo(bx+9,by+23);g.lineTo(bx+19,by+34);g.lineTo(bx+36,by+10);g.stroke();
+    if(rr.by)txt(String(rr.by).slice(0,14),(C[3]+C[4])/2,by+66,'18px '+F,'#0e6b37','center')}
+   y+=h;line(M,y,W-M,y)});
+  room(64);rect(M,y,W-2*M,60,'#e8f1fa');txt('ซ่อมแล้ว',C[1]+14,y+40,'600 26px '+K);
+  txt(bad.filter(i=>r.r[i.no]).length+'/'+bad.length,(C[3]+C[4])/2,y+40,'600 24px '+F,'#111418','center');y+=60;line(M,y,W-M,y,'#111418',3)}
+ else{y+=40;txt('ไม่มีรายการที่ต้องซ่อม',M,y,'600 28px '+K,'#545b69')}
+ if(warn.length){g.font='22px '+F;const L=wrapText(g,'รายการที่ควรติดตาม (ยังพอใช้ได้): '+warn.map(i=>i.n).join(', '),W-2*M);
+  y+=16;L.forEach(l=>{room(34);y+=32;txt(l,M,y,'22px '+F,'#7a5200')})}
+ // signatures
+ if(y+260>H-M-40)newPage(false);y+=60;
+ const sw=(W-2*M-60)/3;['ลูกค้า / ผู้อนุมัติซ่อม','ช่างผู้ซ่อม','ผู้ตรวจรับงาน'].forEach((s,j)=>{const X=M+j*(sw+30);
+  line(X+10,y+90,X+sw-10,y+90,'#111418',2);txt('(                                        )',X+sw/2,y+128,'22px '+F,'#545b69','center');
+  txt(s,X+sw/2,y+164,'600 23px '+F,'#111418','center');txt('วันที่ ......../......../........',X+sw/2,y+200,'21px '+F,'#545b69','center')});
+ pages.forEach((cv,i)=>{g=cv.getContext('2d');txt('JJT • ใบสั่งซ่อม '+(f.plate||'')+'   หน้า '+(i+1)+'/'+pages.length,W/2,H-34,'19px '+F,'#8a93a3','center')});
+ return pages}
+
+// tiny PDF writer: each page is one JPEG picture on A4
+async function pdfBlob(pages){
+ const enc=s=>{const a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i)&255;return a};
+ const parts=[],offs=[];let len=0;const add=p=>{const b=typeof p==='string'?enc(p):p;parts.push(b);len+=b.length};
+ const obj=(id,body)=>{offs[id]=len;add(id+' 0 obj\n');[].concat(body).forEach(add);add('\nendobj\n')};
+ const n=pages.length,PW=595.28,PH=841.89;
+ add('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+ obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+ obj(2,`<< /Type /Pages /Kids [${pages.map((_,i)=>(3+i*3)+' 0 R').join(' ')}] /Count ${n} >>`);
+ for(let i=0;i<n;i++){const cv=pages[i],bl=await new Promise(res=>cv.toBlob(res,'image/jpeg',0.88)),jb=new Uint8Array(await bl.arrayBuffer());
+  const p=3+i*3,cs=`q ${PW} 0 0 ${PH} 0 0 cm /Im${i} Do Q`;
+  obj(p,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /XObject << /Im${i} ${p+2} 0 R >> >> /Contents ${p+1} 0 R >>`);
+  obj(p+1,`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`);
+  obj(p+2,[`<< /Type /XObject /Subtype /Image /Width ${cv.width} /Height ${cv.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jb.length} >>\nstream\n`,jb,'\nendstream'])}
+ const xr=len,total=3+n*3;let x=`xref\n0 ${total}\n0000000000 65535 f \n`;for(let i=1;i<total;i++)x+=String(offs[i]).padStart(10,'0')+' 00000 n \n';
+ add(x+`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`);
+ return new Blob(parts,{type:'application/pdf'})}
+async function roPDF(){toast('กำลังสร้างไฟล์ PDF…');
+ try{const pages=await roPages(cur),blob=await pdfBlob(pages),name=fname(cur,'pdf').replace('ตรวจรถ','ใบสั่งซ่อม');
+  const file=typeof File==='function'?new File([blob],name,{type:'application/pdf'}):null;
+  if((IOS||ANDROID)&&file&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name});return}catch(e){if(e&&e.name==='AbortError')return}}
+  saveFile(name,blob)}catch(e){toast('สร้าง PDF ไม่ได้ ลองใหม่อีกครั้ง')}}
+async function roPrint(){toast('กำลังเตรียมพิมพ์…');
+ const pages=await roPages(cur);let box=$('roPrint');if(!box){box=document.createElement('div');box.id='roPrint';document.body.appendChild(box)}
+ box.innerHTML='';pages.forEach(cv=>{const im=new Image();im.src=cv.toDataURL('image/jpeg',0.9);box.appendChild(im)});
+ await Promise.all([...box.images||box.querySelectorAll('img')].map(im=>im.complete?0:new Promise(r=>im.onload=r)));
+ document.body.classList.add('pro');const done=()=>{document.body.classList.remove('pro');removeEventListener('afterprint',done)};addEventListener('afterprint',done);
+ try{window.print()}catch(e){}setTimeout(done,60000)}
 // ---------- events ----------
 renderStatic();fillInputs();update();
 document.addEventListener('input',e=>{const t=e.target;
@@ -621,6 +723,10 @@ document.addEventListener('click',async e=>{
  if(d.uact){if(confirm((d.to==='1'?'เปิดใช้ ':'ระงับ ')+d.uact+'?'))adminDo({op:'active',name:d.uact,active:d.to==='1'});return}
  if(d.urm){if(confirm('ลบผู้ใช้ '+d.urm+'? (ประวัติงานที่เคยทำยังอยู่)'))adminDo({op:'remove',name:d.urm});return}
  if(b.id==='bSum'||b.id==='bSum2'){renderSum();return}
+ if(b.id==='bRO'||'ro' in d){renderRO();return}
+ if('ropdf' in d){roPDF();return}
+ if('roprint' in d){roPrint();return}
+ if(d.rep){push();if(cur.r[d.rep])delete cur.r[d.rep];else cur.r[d.rep]={by:AUTH?AUTH.name:(cur.info.who||''),t:Date.now()};update();touch();flush();if($('ov').dataset.v==='ro'&&!$('ov').hidden)renderRO();toast(cur.r[d.rep]?'ติ๊กซ่อมแล้ว':'ยกเลิกติ๊กซ่อมแล้ว');return}
  if('x' in d){closePane();return}
  if(d.open){const j=jobs.find(x=>x.id===d.open);if(j){await flush();load(j);closePane();toast('เปิดงาน '+(j.info&&j.info.plate||'')+' แล้ว')}return}
  if(d.del){const j=jobs.find(x=>x.id===d.del)||{info:{}};openPane('del',`<h3>ลบงานนี้?</h3><p>${esc(j.info.plate||'ไม่ระบุทะเบียน')} ${esc(j.info.model||'')} — ลบแล้วกู้คืนไม่ได้</p><div class="acts"><button class="btn" data-back>ยกเลิก</button><button class="btn pri" data-delok="${esc(d.del)}">ลบ</button></div>`);return}
