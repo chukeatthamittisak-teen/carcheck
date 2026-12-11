@@ -338,7 +338,7 @@ function renderStatic(){
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const MICSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 function addMics(){
- if(!SR)document.body.classList.add('nomic');
+ if(!SR&&!IOS)document.body.classList.add('nomic');
  document.querySelectorAll('#info input:not([type=date]),.ex input').forEach(inp=>{
   if(inp.parentElement.classList.contains('mw'))return;
   const w=document.createElement('span');w.className='mw'+(inp.className?' m-'+inp.className:'');inp.parentNode.insertBefore(w,inp);w.appendChild(inp);
@@ -363,8 +363,16 @@ function thNum(s,tel){
 let mic=null,nextBtn=null,lastRec=null;
 function micBar(t){let b=$('micbar');if(!b){b=document.createElement('div');b.id='micbar';document.body.appendChild(b)}
  if(t===null){b.classList.remove('on');return}b.innerHTML='<b>🎤 กำลังฟัง… กดไมค์อีกครั้งเมื่อพูดจบ</b><span></span>';b.querySelector('span').textContent=t||'';b.classList.add('on')}
+// iPhone/iPad: the browser's speech engine hangs, so open the field and use the keyboard's own dictation (reliable)
+function kbDictate(btn){const inp=btn.parentElement.querySelector('input');
+ if(inp.value.trim()&&!/numeric|decimal|tel/.test(inp.getAttribute('inputmode')||'')&&!inp.value.endsWith(' '))inp.value+=' ';
+ inp.focus();try{inp.setSelectionRange(inp.value.length,inp.value.length)}catch(e){}
+ let b=$('micbar');if(!b){b=document.createElement('div');b.id='micbar';document.body.appendChild(b)}
+ b.innerHTML='<b>🎤 กดปุ่มไมค์บนแป้นพิมพ์ แล้วพูดได้เลย</b><span>พูดจบแล้วกดไมค์บนแป้นพิมพ์อีกครั้ง หรือแตะที่ว่างบนจอ</span>';b.classList.add('on');
+ clearTimeout(kbDictate.t);kbDictate.t=setTimeout(()=>b.classList.remove('on'),5000);
+ inp.addEventListener('blur',()=>{b.classList.remove('on');touch();flush()},{once:true})}
 function startMic(btn){
- if(!SR){toast('เครื่องนี้ไม่รองรับ ให้กดไมค์บนแป้นพิมพ์แทน');return}
+ if(IOS||!SR){kbDictate(btn);return}
  if(mic){if(mic.btn!==btn)nextBtn=btn;if(mic.stopping)mic.force();else mic.stop();return}
  const inp=btn.parentElement.querySelector('input'),mode=inp.getAttribute('inputmode')||'';
  const m={btn,inp,base:inp.value.trim(),done:'',part:'',stopping:false,started:false,r:null,err:'',wd:null};mic=m;btn.classList.add('on');micBar('');
