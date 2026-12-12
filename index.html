@@ -417,6 +417,7 @@ async function adminLog(user){openPane('ulog','<h3>บันทึกการ�
   saveLocal();setSync('เชื่อม Google Sheet แล้ว ✓ ทุกเครื่องเห็นประวัติเดียวกัน');
   if(!$('ov').hidden&&$('ov').dataset.v==='hist')renderHist();
   phFlush();phFetch(cur);
+  if(OPENJOB){const j=jobs.find(x=>x.id===OPENJOB);OPENJOB='';try{history.replaceState(null,'',location.pathname)}catch(e){}if(j&&j.id!==cur.id){await flush();load(j);toast('เปิดงาน '+(j.info&&j.info.plate||'')+' แล้ว')}if(j){$('bSum').click()}}
  }catch(e){setSync('ออฟไลน์อยู่ เก็บในเครื่องนี้ก่อน จะส่งขึ้น Google Sheet เมื่อต่อเน็ต')}
  finally{cloudBusy=false}
 }
@@ -608,6 +609,7 @@ function load(r){cur=norm(JSON.parse(JSON.stringify(r)));undo=[];saveLocal();fil
 function groups(r){return G.map(g=>{const o={g,ok:[],warn:[],bad:[],todo:0};CHK.filter(i=>i.g===g.id).forEach(i=>{const v=r.s[i.no];if(o[v])o[v].push(i);else o.todo++});return o}).filter(o=>o.ok.length+o.warn.length+o.bad.length+o.todo)}
 // receipts issued for a job: stored in the job (from the Sheet) + receipts made on this device
 function rcOf(r){const l=(r.rc||[]).slice();try{(JSON.parse(localStorage.getItem('jjt.carcheck.receipts')||'[]')||[]).forEach(x=>{if(x&&x.jobId===r.id&&!l.some(y=>y.no===x.no))l.push({no:x.no,net:x.net,date:x.date})})}catch(e){}return l}
+let OPENJOB=new URLSearchParams(location.search).get('job')||'';
 const noteOf=r=>String(r.n[NOTE]||'').trim();
 const fuelTxt=r=>r.fuel?r.fuel+(r.ft==='d'?' (หน้าปัดดิจิตอล)':' (หน้าปัดเข็ม)'):'';
 function partStatus(o){const n=o.ok.length+o.warn.length+o.bad.length+o.todo;return o.bad.length?['c-bad','มีเรื่องควรเปลี่ยน']:o.warn.length?['c-warn','ยังพอใช้ได้']:o.todo===n?['','ยังไม่ตรวจ']:o.todo?['','ตรวจแล้ว '+(n-o.todo)+'/'+n]:['c-ok','ดีอยู่ทั้งหมด']}
@@ -645,13 +647,13 @@ function renderSum(){
  </div>`);
 }
 function renderHist(){
- if($('ov').hidden||$('ov').dataset.v!=='hist')openPane('hist',`<h3>ประวัติงาน <button class="btn" data-x>ปิด</button></h3><input class="srch" id="hq" placeholder="ค้นหาทะเบียน รุ่น ชื่อเจ้าของ เลขใบงาน" autocomplete="off">${CLOUD()&&AUTH?`<select class="srch" id="hu"><option value="">งานของทุกคน</option><option value="${esc(AUTH.name)}">งานของฉัน (${esc(AUTH.name)})</option></select>`:""}<div style="font-size:13px;color:var(--mut)">${DB&&online?'ข้อมูลออนไลน์ เห็นได้ทุกเครื่องที่เปิดลิงก์นี้':CLOUD()?'ข้อมูลจาก Google Sheet ของร้าน เห็นได้ทุกเครื่อง':'ข้อมูลเก็บในเครื่องนี้'}</div><div id="hl"></div>`);
+ if($('ov').hidden||$('ov').dataset.v!=='hist')openPane('hist',`<h3>ประวัติงาน <button class="btn" data-x>ปิด</button></h3><input class="srch" id="hq" placeholder="ค้นหาทะเบียน รุ่น ชื่อเจ้าของ เลขใบงาน เลขที่ใบเสร็จ" autocomplete="off">${CLOUD()&&AUTH?`<select class="srch" id="hu"><option value="">งานของทุกคน</option><option value="${esc(AUTH.name)}">งานของฉัน (${esc(AUTH.name)})</option></select>`:""}<div style="font-size:13px;color:var(--mut)">${DB&&online?'ข้อมูลออนไลน์ เห็นได้ทุกเครื่องที่เปิดลิงก์นี้':CLOUD()?'ข้อมูลจาก Google Sheet ของร้าน เห็นได้ทุกเครื่อง':'ข้อมูลเก็บในเครื่องนี้'}</div><div id="hl"></div>`);
  const q=($('hq').value||'').trim().toLowerCase(),hu=$('hu');
  if(hu){const sel=hu.value,names=[...new Set(jobs.flatMap(j=>[j&&j.by,j&&j.editBy,j&&j.info&&j.info.who]).filter(Boolean))].filter(n=>n!==AUTH.name).sort();
   const want='<option value="">งานของทุกคน</option><option value="'+esc(AUTH.name)+'">งานของฉัน ('+esc(AUTH.name)+')</option>'+names.map(n=>'<option value="'+esc(n)+'">งานของ '+esc(n)+'</option>').join('');
   if(hu.dataset.k!==want){hu.innerHTML=want;hu.dataset.k=want;hu.value=sel}}
  const who=hu?hu.value:'';
- const list=jobs.filter(j=>j&&j.info&&(!who||j.by===who||j.editBy===who||j.info.who===who)&&(!q||[j.info.plate,j.info.model,j.info.owner,j.info.job,j.info.tel].some(v=>String(v||'').toLowerCase().includes(q))));
+ const list=jobs.filter(j=>j&&j.info&&(!who||j.by===who||j.editBy===who||j.info.who===who)&&(!q||[j.info.plate,j.info.model,j.info.owner,j.info.job,j.info.tel,...rcOf(j).map(x=>x.no)].some(v=>String(v||'').toLowerCase().includes(q))));
  $('hl').innerHTML=list.length?list.map(j0=>{const j=norm(JSON.parse(JSON.stringify(j0))),c=counts(j),[vc,vt]=verdict(c);return`<div class="hrow"><div class="tx"><b>${esc(j.info.plate||'ไม่ระบุทะเบียน')}</b> ${esc(j.info.model||'')} <span class="tag ${j.status==='done'?vc:'v-todo'}">${j.status==='done'?esc(vt):'ยังไม่จบงาน '+c.done+'/'+N}</span>${rcOf(j).length?` <span class="tag v-ok">🧾 ${esc(rcOf(j).map(x=>x.no).join(', '))}</span>`:''}<div>${fmtDate(j.info.date)}${j.info.owner?' • '+esc(j.info.owner):''}${j.info.job?' • ใบงาน '+esc(j.info.job):''}${c.cost?' • '+c.cost.toLocaleString('th-TH')+' บ.':''}${j.by?' • เปิดงานโดย '+esc(j.by):''}${j.editBy&&j.editBy!==j.by?' • แก้ล่าสุดโดย '+esc(j.editBy):''}</div></div><button class="btn" data-open="${esc(j.id)}">เปิด</button>${isAdmin()?`<button class="btn" data-del="${esc(j.id)}">ลบ</button>`:''}</div>`}).join(''):`<div class="empty">${q?'ไม่พบงานที่ค้นหา':'ยังไม่มีประวัติงาน'}</div>`;
 }
 async function saveFile(name,blob){
