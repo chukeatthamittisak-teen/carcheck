@@ -476,9 +476,9 @@ async function rcCommit(){if(/^\d{6}-\d{4}$/.test(RC.no))await rcNoCloud();const
  if(CLOUD()&&(AUTH||LEGACY))api({action:'rsave',receipt:rec}).catch(()=>{});else if(DB)DB.collection('receipts').doc(rec.no.replace(/[\/.#$\[\]]/g,'_')).set(rec).catch(()=>{});
  if(rec.jobId)jobLink(rec);
  RC=null;renderRCView(rec);toast(m?`ออกใบเสร็จแล้ว ลูกค้าได้ +${c.pts} แต้ม`:'ออกใบเสร็จแล้ว')}
-function rcHTML(x){const mm=x.member,u=mm&&mm.key&&cardBase()?cardBase()+'?card='+mm.key:'';
+function rcHTML(x,lbl){const mm=x.member,u=mm&&mm.key&&cardBase()?cardBase()+'?card='+mm.key:'';
  return`<div class="rcp"><div class="rch"><img src="${$('logo').src}" alt=""><div><b>${esc(SHOP.name)}</b>${SHOP.addr?'<div>'+esc(SHOP.addr)+'</div>':''}${SHOP.tel?'<div>โทร '+esc(SHOP.tel)+'</div>':''}${SHOP.tax?'<div>เลขประจำตัวผู้เสียภาษี '+esc(SHOP.tax)+'</div>':''}</div></div>
- <div class="rct">ใบเสร็จรับเงิน</div>
+ <div class="rct">ใบเสร็จรับเงิน${lbl?' ('+lbl+')':''}</div>
  <div class="rcm"><div>เลขที่ <b>${esc(x.no)}</b></div><div>วันที่ ${fmtDate(x.date)}</div>${x.name?'<div>ลูกค้า '+esc(x.name)+'</div>':''}${x.tel?'<div>โทร '+esc(maskTel(x.tel))+'</div>':''}${x.plate?'<div>ทะเบียน '+esc(x.plate)+'</div>':''}${x.job?'<div>ใบงาน '+esc(x.job)+'</div>':''}</div>
  <table class="rci"><tr><th>รายการ</th><th class="r">จำนวน</th><th class="r">รวม</th></tr>${x.items.map(i=>`<tr><td>${esc(i.d)}${i.q!==1?`<small>${mB(i.u)} × ${mB(i.q)}</small>`:''}</td><td class="r">${mB(i.q)}</td><td class="r">${mB(i.q*i.u)}</td></tr>`).join('')}</table>
  <div class="rcs"><div><span>รวม</span><span>${mB(x.sub)}</span></div>${x.disc?`<div><span>ส่วนลดสมาชิก ${PT_PCT}% (ใช้ ${PT_GOAL} แต้ม)</span><span>−${mB(x.disc)}</span></div>`:''}<div class="g"><span>ยอดสุทธิ</span><span>${mB(x.net)} บาท</span></div><div><span>ชำระโดย</span><span>${esc(x.pay)}</span></div></div>
@@ -490,9 +490,17 @@ function rcHTML(x){const mm=x.member,u=mm&&mm.key&&cardBase()?cardBase()+'?card=
 let rcSize='80';
 function renderRCView(x){openPane('rcv',`<h3><span>ใบเสร็จ ${esc(x.no)}</span><span class="acts"><button class="btn" data-rcnew>ออกใบใหม่</button><button class="btn" data-x>ปิด</button></span></h3>
  <div class="acts" style="margin-bottom:10px"><button class="btn pri" data-rcprint="${esc(x.no)}">พิมพ์ / บันทึก PDF</button>${x.jobId?`<a class="btn" href="index.html?job=${encodeURIComponent(x.jobId)}" style="display:inline-grid;place-items:center;text-decoration:none;color:inherit">🔗 เปิดงานตรวจรถ${x.job?' '+esc(x.job):''}</a>`:''}<select class="srch" id="rcSize" style="width:auto;margin:0"><option value="80"${rcSize==='80'?' selected':''}>กระดาษใบเสร็จ 80 มม.</option><option value="58"${rcSize==='58'?' selected':''}>กระดาษใบเสร็จ 58 มม.</option><option value="a5"${rcSize==='a5'?' selected':''}>กระดาษ A5</option><option value="a4"${rcSize==='a4'?' selected':''}>กระดาษ A4</option></select></div>
- <div class="rcwrap s${rcSize}">${rcHTML(x)}</div>`)}
+ <div class="mrule" style="margin-bottom:10px">${rcPcOf(x.no)?`พิมพ์แล้ว <b>${rcPcOf(x.no)}</b> ครั้ง • `:''}ครั้งนี้จะพิมพ์เป็น <b>${rcLbl(rcPcOf(x.no)+1)}</b> <span style="color:var(--mut)">(${RC_ORIG} ชุดแรกเป็นต้นฉบับ ที่พิมพ์หลังจากนั้นเป็นสำเนา)</span></div>
+ <div class="rcwrap s${rcSize}">${rcHTML(x,rcLbl(rcPcOf(x.no)+1))}</div>`)}
+// print count per receipt: the first RC_ORIG prints are the originals, every later print says สำเนา (shared through the Sheet)
+const RC_ORIG=2,PCKEY='jjt.carcheck.rcpc';let PCMAP={};try{PCMAP=JSON.parse(localStorage.getItem(PCKEY)||'{}')||{}}catch(e){}
+const rcPcOf=no=>Math.max(+PCMAP[no]||0,...[...(RCALL||[]),...receipts].filter(r=>r&&r.no===no).map(r=>+r.pc||0));
+const rcLbl=n=>n<=RC_ORIG?'ต้นฉบับ':'สำเนา';
 function rcPrint(no){const x=rcAll().find(r=>r.no===no);if(!x)return;let box=$('rcPrint');if(!box){box=document.createElement('div');box.id='rcPrint';document.body.appendChild(box)}
- const pg={'80':'80mm auto','58':'58mm auto','a5':'A5','a4':'A4'}[rcSize];box.innerHTML=`<style>@page{size:${pg};margin:${rcSize.startsWith('a')?'10mm':'2mm'}}</style><div class="rcwrap s${rcSize}">${rcHTML(x)}</div>`;
+ const n=rcPcOf(no)+1;PCMAP[no]=n;try{localStorage.setItem(PCKEY,JSON.stringify(PCMAP))}catch(e){}
+ if(CLOUD()&&(AUTH||LEGACY))api({action:'rprint',no,n}).then(res=>{if(res&&res.ok&&res.pc>(+PCMAP[no]||0)){PCMAP[no]=res.pc;try{localStorage.setItem(PCKEY,JSON.stringify(PCMAP))}catch(e){}}}).catch(()=>{});
+ const pg={'80':'80mm auto','58':'58mm auto','a5':'A5','a4':'A4'}[rcSize];box.innerHTML=`<style>@page{size:${pg};margin:${rcSize.startsWith('a')?'10mm':'2mm'}}</style><div class="rcwrap s${rcSize}">${rcHTML(x,rcLbl(n))}</div>`;
+ setTimeout(()=>{if($('ov').dataset.v==='rcv')renderRCView(x)},500);
  document.body.classList.add('prc');const done=()=>{document.body.classList.remove('prc');removeEventListener('afterprint',done)};addEventListener('afterprint',done);try{window.print()}catch(e){}setTimeout(done,60000)}
 let RCALL=null;
 const rcAll=()=>{const m=new Map();(RCALL||[]).concat(receipts).forEach(r=>{if(r&&r.no&&!m.has(r.no))m.set(r.no,r)});return[...m.values()].sort((a,b)=>(b.t||0)-(a.t||0))};
