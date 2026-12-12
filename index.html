@@ -105,7 +105,8 @@ button{cursor:pointer}
 .roinfo{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:4px 16px;font-size:15px}.roinfo span{color:var(--mut)}
 #roPrint{display:none}
 @media print{body.pro>*:not(#roPrint){display:none!important}body.pro #roPrint{display:block}#roPrint img{width:100%;display:block;break-after:page;page-break-after:always}#roPrint img:last-child{break-after:auto;page-break-after:auto}}
-.nomic .mic{display:none}.nomic .mw>input{padding-right:10px!important}
+.nomic .mic{display:none}.nomic .mw>input,.nomic .mw>textarea{padding-right:10px!important}
+.mw>textarea{flex:1;min-width:0;width:100%;padding-right:50px!important}.mw>textarea~.mic{top:6px;transform:none;width:44px;height:40px}.it.note .mw{flex:1 1 100%;width:100%}
 .it.s-bad{box-shadow:inset 5px 0 0 var(--bad);padding-left:9px}.it.s-warn{box-shadow:inset 5px 0 0 #ffc93d;padding-left:9px}
 .empty{padding:24px;text-align:center;color:var(--mut);background:var(--card);border-radius:12px}
 .mbar{display:none}
@@ -504,7 +505,7 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const MICSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 function addMics(){
  if(!SR&&!IOS)document.body.classList.add('nomic');
- document.querySelectorAll('#info input:not([type=date]),.ex input').forEach(inp=>{
+ document.querySelectorAll('#info input:not([type=date]),.ex input,.ex textarea').forEach(inp=>{
   if(inp.parentElement.classList.contains('mw'))return;
   const w=document.createElement('span');w.className='mw'+(inp.className?' m-'+inp.className:'');inp.parentNode.insertBefore(w,inp);w.appendChild(inp);
   const b=document.createElement('button');b.type='button';b.className='mic';b.dataset.mic='1';b.title='พูดเพื่อพิมพ์';b.setAttribute('aria-label','พูดเพื่อพิมพ์ '+(inp.getAttribute('aria-label')||inp.closest('label')?.firstChild?.textContent||''));b.innerHTML=MICSVG;w.appendChild(b)});
@@ -529,7 +530,7 @@ let mic=null,nextBtn=null,lastRec=null;
 function micBar(t){let b=$('micbar');if(!b){b=document.createElement('div');b.id='micbar';document.body.appendChild(b)}
  if(t===null){b.classList.remove('on');return}b.innerHTML='<b>🎤 กำลังฟัง… กดไมค์อีกครั้งเมื่อพูดจบ</b><span></span>';b.querySelector('span').textContent=t||'';b.classList.add('on')}
 // iPhone/iPad: the browser's speech engine hangs, so open the field and use the keyboard's own dictation (reliable)
-function kbDictate(btn){const inp=btn.parentElement.querySelector('input');
+function kbDictate(btn){const inp=btn.parentElement.querySelector('input,textarea');
  if(inp.value.trim()&&!/numeric|decimal|tel/.test(inp.getAttribute('inputmode')||'')&&!inp.value.endsWith(' '))inp.value+=' ';
  inp.focus();try{inp.setSelectionRange(inp.value.length,inp.value.length)}catch(e){}
  let b=$('micbar');if(!b){b=document.createElement('div');b.id='micbar';document.body.appendChild(b)}
@@ -539,7 +540,7 @@ function kbDictate(btn){const inp=btn.parentElement.querySelector('input');
 function startMic(btn){
  if(IOS||!SR){kbDictate(btn);return}
  if(mic){if(mic.btn!==btn)nextBtn=btn;if(mic.stopping)mic.force();else mic.stop();return}
- const inp=btn.parentElement.querySelector('input'),mode=inp.getAttribute('inputmode')||'';
+ const inp=btn.parentElement.querySelector('input,textarea'),mode=inp.getAttribute('inputmode')||'';
  const m={btn,inp,base:inp.value.trim(),done:'',part:'',stopping:false,started:false,r:null,err:'',wd:null};mic=m;btn.classList.add('on');micBar('');
  // never let the mic hang: if the phone does not end listening by itself, end it ourselves
  m.force=()=>{try{m.r&&m.r.abort()}catch(e){}finish()};
