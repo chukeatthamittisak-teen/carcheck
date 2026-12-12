@@ -169,6 +169,8 @@ body.cardmode .wrap,body.cardmode .totop{display:none!important}#cardv{display:n
 .rcf2{text-align:center;border-top:1.5px dashed #000;padding-top:6px;margin-top:6px}
 #rcPrint{display:none}
 @media print{body.prc>*:not(#rcPrint){display:none!important}body.prc #rcPrint{display:block}body.prc .rcwrap{background:none;padding:0;display:block}body.prc .rcp{box-shadow:none;padding:0;margin:0 auto}}
+.jlink{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:#e8f1fa;border-left:4px solid var(--blue);border-radius:8px;padding:8px 10px;margin:0 0 10px;font-size:15px}
+.jtag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:20px;background:#d7f3e1;color:#0e6b37;margin-left:4px}
 </style>
 </head>
 <body>
@@ -182,6 +184,7 @@ body.cardmode .wrap,body.cardmode .totop{display:none!important}#cardv{display:n
   </header>
   <div class="tiles">
     <button class="tile" id="bMem"><b>สมาชิก / แต้ม</b><span>ค้นหา สมัครสมาชิก รับแต้ม ใช้ส่วนลด และ QR บัตรสมาชิก</span></button>
+    <button class="tile" id="bRCJob"><b>ออกใบเสร็จจากงานตรวจรถ</b><span>เลือกงานจากโปรแกรมตรวจเช็ครถ ดึงชื่อ เบอร์ ทะเบียน และรายการซ่อมมาให้เอง</span></button>
     <button class="tile" id="bRC"><b>ออกใบเสร็จ</b><span>ใบเสร็จรับเงินพร้อมส่วนแต้มสะสม แต้มเข้าบัญชีลูกค้าทันที</span></button>
     <button class="tile" data-rclist><b>ใบเสร็จย้อนหลัง</b><span>ค้นหาและพิมพ์ใบเสร็จซ้ำ</span></button>
     <button class="tile" data-rcshop><b>ตั้งค่าหัวใบเสร็จ</b><span>ชื่อร้าน ที่อยู่ เบอร์โทร เลขผู้เสียภาษี</span></button>
@@ -207,7 +210,11 @@ let EMB=false;try{EMB=window.self!==window.top}catch(e){EMB=true}
 let cur={info:{},s:{},n:{},p:{}},ITEMS=[];const counts=()=>({cost:0});
 // job handed over from the inspection app (button "ออกใบเสร็จ + สะสมแต้ม")
 const FROMJOB=new URLSearchParams(location.search).has('job');
-if(FROMJOB){try{const h=JSON.parse(localStorage.getItem('jjt.carcheck.handoff')||'null');if(h&&h.cur&&Array.isArray(h.items)&&Date.now()-(h.t||0)<864e5){cur=h.cur;ITEMS=h.items}}catch(e){}}
+let HJOB='';
+if(FROMJOB){try{const h=JSON.parse(localStorage.getItem('jjt.carcheck.handoff')||'null');if(h&&h.cur&&Array.isArray(h.items)&&Date.now()-(h.t||0)<864e5){if(h.done===false){HJOB='notdone'}else{cur=h.cur;ITEMS=h.items;HJOB=h.id||''}}}catch(e){}}
+// item names of the inspection program (written by index.html each time it opens)
+let JOBITEMS=[];try{JOBITEMS=JSON.parse(localStorage.getItem('jjt.carcheck.items')||'[]')||[]}catch(e){}if(!JOBITEMS.length&&ITEMS.length)JOBITEMS=ITEMS;
+const RCOPEN=new URLSearchParams(location.search).get('rc');
 let DB=null,DL=null;
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2200)}
 function setSync(t){$('sync').textContent=t}
@@ -416,12 +423,13 @@ function rcNo(){const d=today().replace(/-/g,'').slice(2),pre='RC'+d+'-';const n
 function rcNewDraft(src){const f=cur.info,items=[];
  if(src==='job')ITEMS.filter(i=>cur.s[i.no]==='bad'||num(cur.p[i.no])).forEach(i=>items.push({d:i.n+(cur.n[i.no]?' – '+cur.n[i.no]:''),q:1,u:num(cur.p[i.no])}));
  if(!items.length)items.push({d:'',q:1,u:0});
- return{no:rcNo(),date:today(),tel:src==='job'?f.tel||'':'',name:src==='job'?f.owner||'':'',plate:src==='job'?f.plate||'':'',job:src==='job'?f.job||'':'',items,use:false,pay:'เงินสด',join:true}}
+ return{jobId:src==='job'?(cur.id||HJOB||''):'',no:rcNo(),date:today(),tel:src==='job'?f.tel||'':'',name:src==='job'?f.owner||'':'',plate:src==='job'?f.plate||'':'',job:src==='job'?f.job||'':'',items,use:false,pay:'เงินสด',join:true}}
 function rcCalc(r){const sub=r.items.reduce((a,i)=>a+num(i.q)*num(i.u),0),disc=r.use?Math.round(sub*PT_PCT)/100:0,net=Math.round((sub-disc)*100)/100;return{sub,disc,net,pts:ptsOf(net)}}
 function rcMember(r){const id=telKey(r.tel);return id.length>=9?members.find(m=>m.id===id&&!m.del):null}
 function renderRCForm(){const r=RC,m=rcMember(r),l=m?ledger(m):null,can=l&&l.bal>=PT_GOAL;if(!can)r.use=false;const c=rcCalc(r);
  const keep=document.activeElement&&document.activeElement.id,pos=keep&&document.activeElement.selectionStart;
  openPane('rc',`<h3><span>ออกใบเสร็จ + แต้มสะสม</span><span class="acts"><button class="btn" data-rclist>ใบเสร็จย้อนหลัง</button><button class="btn" data-x>ปิด</button></span></h3>
+ <div class="jlink">${r.jobId?`🔗 ดึงข้อมูลจากงานตรวจรถ <b>${esc(r.plate||'')}</b>${r.job?' • ใบงาน '+esc(r.job):''}`:'ยังไม่ได้ผูกกับงานตรวจรถ'} <button class="btn ${r.jobId?'':'pri'}" data-jpick>📋 ${r.jobId?'เปลี่ยนงาน':'ดึงข้อมูลจากงานตรวจรถ'}</button></div>
  <div class="nu"><label>เลขที่ใบเสร็จ<input id="rcNo" data-rc="no" value="${esc(r.no)}"></label><label>วันที่<input id="rcDate" data-rc="date" type="date" value="${esc(r.date)}"></label><label>เลขที่ใบงาน<input id="rcJob" data-rc="job" value="${esc(r.job)}"></label></div>
  <div class="nu" style="margin-top:8px"><label>เบอร์โทรลูกค้า<input id="rcTel" data-rc="tel" type="tel" inputmode="tel" value="${esc(r.tel)}"></label><label>ชื่อลูกค้า<input id="rcName" data-rc="name" value="${esc(r.name)}"></label><label>ทะเบียนรถ<input id="rcPlate" data-rc="plate" value="${esc(r.plate)}"></label></div>
  <div class="mrule" style="margin-top:8px">${m?`สมาชิก: <b>${esc(m.name)}</b> • แต้มคงเหลือ <b>${l.bal}</b> แต้ม`:telKey(r.tel).length>=9?`ยังไม่เป็นสมาชิก <label style="display:inline-flex;gap:6px;align-items:center;margin-left:8px"><input type="checkbox" id="rcJoin" ${r.join?'checked':''}> สมัครสมาชิกให้ลูกค้าตอนออกใบเสร็จ</label>`:'ใส่เบอร์โทรลูกค้าเพื่อสะสมแต้ม (ไม่ใส่ก็ออกใบเสร็จได้ แต่ไม่ได้แต้ม)'}</div>
@@ -448,10 +456,11 @@ async function rcCommit(){const r=RC,c=rcCalc(r);r.items=r.items.filter(i=>Strin
   const t=Date.now();if(r.use){used=PT_GOAL;m.tx=(m.tx||[]).concat({id:mTxId(),type:'redeem',date:r.date,bill:r.no,amt:c.sub,disc:c.disc,pts:PT_GOAL,by:whoAmI(),t})}
   m.tx=(m.tx||[]).concat({id:mTxId(),type:'earn',date:r.date,bill:r.no,amt:c.net,pts:c.pts,by:whoAmI(),t:t+1});if(!m.plate&&r.plate)m.plate=r.plate.trim();
   await mStore(m);m=members.find(x=>x.id===m.id);const L=ledger(m);after=L.bal;r.soonPts=L.soonPts;r.soonExp=L.soonExp}
- const rec={no:r.no.trim(),date:r.date,tel:r.tel.trim(),name:r.name.trim(),plate:r.plate.trim(),job:r.job.trim(),items:r.items.map(i=>({d:i.d,q:num(i.q),u:num(i.u)})),sub:c.sub,disc:c.disc,net:c.net,pay:r.pay,
+ const rec={jobId:r.jobId||'',no:r.no.trim(),date:r.date,tel:r.tel.trim(),name:r.name.trim(),plate:r.plate.trim(),job:r.job.trim(),items:r.items.map(i=>({d:i.d,q:num(i.q),u:num(i.u)})),sub:c.sub,disc:c.disc,net:c.net,pay:r.pay,
   member:m?{id:m.id,name:m.name,key:m.key,before,used,earn:c.pts,after,exp:addMonths(r.date,PT_MONTHS),soonPts:r.soonPts||0,soonExp:r.soonExp||''}:null,by:whoAmI(),t:Date.now()};
  receipts.unshift(rec);rcSave();
  if(CLOUD()&&(AUTH||LEGACY))api({action:'rsave',receipt:rec}).catch(()=>{});else if(DB)DB.collection('receipts').doc(rec.no.replace(/[\/.#$\[\]]/g,'_')).set(rec).catch(()=>{});
+ if(rec.jobId)jobLink(rec);
  RC=null;renderRCView(rec);toast(m?`ออกใบเสร็จแล้ว ลูกค้าได้ +${c.pts} แต้ม`:'ออกใบเสร็จแล้ว')}
 function rcHTML(x){const mm=x.member,u=mm&&mm.key&&cardBase()?cardBase()+'?card='+mm.key:'';
  return`<div class="rcp"><div class="rch"><img src="${$('logo').src}" alt=""><div><b>${esc(SHOP.name)}</b>${SHOP.addr?'<div>'+esc(SHOP.addr)+'</div>':''}${SHOP.tel?'<div>โทร '+esc(SHOP.tel)+'</div>':''}${SHOP.tax?'<div>เลขประจำตัวผู้เสียภาษี '+esc(SHOP.tax)+'</div>':''}</div></div>
@@ -481,6 +490,10 @@ function openRC(src,tel){RC=rcNewDraft(src);if(tel){const m=members.find(x=>x.id
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(b.id==='bRC'){openRC('');return}
  if('rcjob' in d){openRC('job');return}
+ if(b.id==='bRCJob'){openRC('');jobPick();return}
+ if('jpick' in d){jobPick();return}
+ if(d.jsel){jobUse(d.jsel);return}
+ if('jback' in d){renderRCForm();return}
  if(d.mrc){openRC('',d.mrc);return}
  if(d.mqr){renderQR(d.mqr);return}
  if(d.qrpng){const m=members.find(x=>x.id===d.qrpng);if(!m)return;try{await document.fonts.ready}catch(x){}const bl=await qrCardPNG(m);if(bl)saveFile('บัตรสมาชิก_'+(m.name||m.id)+'.png',bl);return}
@@ -497,11 +510,36 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
  if(d.rcopen){const x=receipts.find(r=>r.no===d.rcopen);if(x)renderRCView(x);return}
  if(d.rcprint){rcPrint(d.rcprint);return}
 });
-document.addEventListener('input',e=>{const t=e.target;if(t.id==='rcq'){rcListFill();return}if(!RC||$('ov').dataset.v!=='rc')return;
+document.addEventListener('input',e=>{const t=e.target;if(t.id==='rcq'){rcListFill();return}if(t.id==='jq'){jobFill();return}if(!RC||$('ov').dataset.v!=='rc')return;
  if(t.dataset.rc){const was=!!rcMember(RC);RC[t.dataset.rc]=t.value;if(t.dataset.rc==='tel'){const m=rcMember(RC);if(m&&!was){RC.name=RC.name||m.name;RC.plate=RC.plate||m.plate||''}if(!!m!==was||telKey(RC.tel).length===9||telKey(RC.tel).length===10){renderRCForm();return}}rcLive();return}
  if(t.dataset.ri!==undefined){RC.items[+t.dataset.ri][t.dataset.rk]=t.value;rcLive()}});
 document.addEventListener('change',e=>{const t=e.target;if(t.id==='rcSize'){rcSize=t.value;const w=document.querySelector('.rcwrap');if(w)w.className='rcwrap s'+rcSize;return}
  if(!RC)return;if(t.id==='rcUse'){RC.use=t.checked;rcLive()}else if(t.id==='rcJoin'){RC.join=t.checked;rcLive()}else if(t.id==='rcPay')RC.pay=t.value});
+
+// ---------- receipts <-> inspection jobs ----------
+let JOBS=[],jobsAt=0;
+async function jobLoad(){let l=[];
+ if(CLOUD()&&(AUTH||LEGACY)){try{const res=await api({action:'list'});if(res&&res.ok)l=res.jobs||[]}catch(e){}}
+ if(!l.length){try{const v=JSON.parse(localStorage.getItem('jjt.carcheck.v2')||'null');if(v){l=(v.jobs||[]).slice();if(v.cur&&v.cur.id&&!l.some(j=>j.id===v.cur.id))l.unshift(v.cur)}}catch(e){}}
+ JOBS=l.filter(j=>j&&j.id&&j.info).sort((a,b)=>(b.updated||0)-(a.updated||0));jobsAt=Date.now()}
+const jobRcs=j=>{const a=(j.rc||[]).map(x=>x.no);receipts.forEach(r=>{if(r.jobId===j.id&&!a.includes(r.no))a.push(r.no)});return a};
+async function jobPick(){openPane('jobs',`<h3><span>เลือกงานตรวจรถ</span><span class="acts">${RC?'<button class="btn" data-jback>กลับ</button>':''}<button class="btn" data-x>ปิด</button></span></h3><input class="srch" id="jq" placeholder="ค้นหาทะเบียน ชื่อลูกค้า เบอร์ เลขใบงาน" autocomplete="off"><div id="jl"><div class="empty">กำลังโหลดงาน…</div></div>`);
+ if(!JOBS.length||Date.now()-jobsAt>30000)await jobLoad();if($('ov').dataset.v==='jobs')jobFill()}
+function jobFill(){const q=($('jq').value||'').trim().toLowerCase();
+ const l=JOBS.filter(j=>!q||[j.info.plate,j.info.owner,j.info.tel,j.info.job,j.info.model].some(v=>String(v||'').toLowerCase().includes(q))).slice(0,60);
+ $('jl').innerHTML=l.length?l.map(j=>{const s=j.s||{},bad=Object.values(s).filter(v=>v==='bad').length,cost=Object.values(j.p||{}).reduce((a,v)=>a+num(v),0),rc=jobRcs(j);
+  const done=j.status==='done';
+  return`<div class="hrow"${done?'':' style="opacity:.6"'}><div class="tx"><b>${esc(j.info.plate||'ไม่ระบุทะเบียน')}</b> ${esc(j.info.model||'')} ${rc.length?`<span class="jtag">ออกใบเสร็จแล้ว ${esc(rc.join(', '))}</span>`:''}<div>${fmtDate(j.info.date)}${j.info.owner?' • '+esc(j.info.owner):''}${j.info.tel?' • '+esc(j.info.tel):''}${j.info.job?' • ใบงาน '+esc(j.info.job):''} • ${done?'จบงานแล้ว':'<b>ยังไม่จบงาน</b>'}${bad?' • ควรเปลี่ยน '+bad:''}${cost?' • '+mB(cost)+' บ.':''}</div></div>${done?`<button class="btn pri" data-jsel="${esc(j.id)}">เลือก</button>`:`<button class="btn" disabled title="ต้องกดจบงานในโปรแกรมตรวจเช็ครถก่อน">ต้องจบงานก่อน</button>`}</div>`}).join('')
+  :`<div class="empty">${JOBS.length?'ไม่พบงานที่ค้นหา':'ยังไม่มีงานตรวจรถ'+(CLOUD()&&!AUTH?' (เข้าสู่ระบบก่อน)':'')}</div>`}
+function jobUse(id){const j=JOBS.find(x=>x.id===id);if(!j)return;
+ if(j.status!=='done'){toast('งานนี้ยังไม่จบงาน — กด “จบงานและบันทึก” ในโปรแกรมตรวจเช็ครถก่อน');return}
+ if(!JOBITEMS.length){toast('เปิดหน้าโปรแกรมตรวจเช็ครถในเครื่องนี้ 1 ครั้งก่อน แล้วลองใหม่');return}
+ const rc=jobRcs(j);if(rc.length&&!confirm('งานนี้ออกใบเสร็จแล้ว ('+rc.join(', ')+') — ออกอีกใบ?'))return;
+ cur={id:j.id,info:j.info||{},s:j.s||{},n:j.n||{},p:j.p||{}};ITEMS=JOBITEMS;
+ const old=RC,d=rcNewDraft('job');if(old){d.no=old.no||d.no;d.date=old.date||d.date;d.pay=old.pay||d.pay}RC=d;renderRCForm();toast('ดึงข้อมูลจากงานแล้ว ใส่ราคาให้ครบแล้วกดบันทึก')}
+// write the receipt number into the job (in Google Sheet) so the inspection program shows it
+function jobLink(rec){const j=JOBS.find(x=>x.id===rec.jobId);if(j){j.rc=(j.rc||[]).filter(x=>x.no!==rec.no).concat({no:rec.no,net:rec.net,date:rec.date})}
+ if(CLOUD()&&(AUTH||LEGACY))api({action:'jobrc',id:rec.jobId,rc:{no:rec.no,net:rec.net,date:rec.date,by:rec.by}}).catch(()=>{})}
 
 // ---------- start ----------
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
@@ -514,6 +552,7 @@ $('ov').addEventListener('click',e=>{if(e.target.id==='ov')closePane()});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='lPin')doLogin();if(e.key==='Escape'&&!$('ov').hidden)closePane()});
 $('rulesBox').innerHTML=RULES;
 if(FROMJOB&&ITEMS.length&&!CARD){setTimeout(()=>{openRC('job');try{history.replaceState(null,'',location.pathname)}catch(e){}},400)}
+if(RCOPEN&&!CARD){setTimeout(()=>{const x=receipts.find(r=>r.no===RCOPEN);if(x)renderRCView(x);else toast('ใบเสร็จ '+RCOPEN+' ออกจากเครื่องอื่น ดูได้ในแท็บ “ใบเสร็จ” ใน Google Sheet');try{history.replaceState(null,'',location.pathname)}catch(e){}},400)}
 if(CARD)startCard();
 else{userChip();
  if(CLOUD()){setSync('กำลังเชื่อม Google Sheet…');if(!AUTH)showLogin();else mRefresh().then(()=>setSync(mWhere()));setInterval(()=>{if(document.visibilityState==='visible'&&(AUTH||LEGACY))mRefresh()},60000)}

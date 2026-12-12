@@ -316,6 +316,7 @@ const ITEMS=[];G.forEach(g=>g.items.forEach(([n,h,k])=>ITEMS.push({no:ITEMS.leng
  ].forEach(([no,g,n,h,k,after,t])=>{const it={no,g,n,h,k,t:!!t};const i=after?ITEMS.findIndex(x=>x.g===g&&x.n===after):-1;if(i<0)ITEMS.push(it);else ITEMS.splice(i+1,0,it)})}
 ITEMS.forEach((it,i)=>it.d=i+1);
 const NOTE=62,CHK=ITEMS.filter(i=>!i.t),N=CHK.length,NT=ITEMS.length;
+try{localStorage.setItem('jjt.carcheck.items',JSON.stringify(CHK.map(i=>({no:i.no,n:i.n}))))}catch(e){}
 const LBLS={};ITEMS.forEach(i=>LBLS[i.no]=i.d+' '+i.n+(G.find(g=>g.id===i.g&&/ช่วงล่าง/.test(g.t))?' ('+G.find(g=>g.id===i.g).t.replace('ช่วงล่าง','')+')':''));
 const LBL={ok:'ดีอยู่',warn:'ยังพอใช้ได้',bad:'ควรเปลี่ยน'};
 const INFO=[['job','เลขที่ใบงาน'],['plate','ทะเบียนรถ'],['model','ยี่ห้อ / รุ่น'],['vin','เลขตัวถัง (VIN)'],['km','เลขไมล์ (กม.)','numeric'],['owner','ชื่อเจ้าของรถ'],['tel','เบอร์โทร','tel'],['who','ผู้ตรวจ'],['date','วันที่ตรวจ','date']];
@@ -411,6 +412,7 @@ async function adminLog(user){openPane('ulog','<h3>บันทึกการ�
   jobs.forEach(l=>{if(!l||!l.id)return;const c=map.get(l.id);if((l.updated||0)>lastSync&&(!c||(l.updated||0)>(c.updated||0))){map.set(l.id,l);up.push(l)}});
   for(const l of up){try{await api({action:'save',job:l,lbl:LBLS,sum:sumOf(norm(JSON.parse(JSON.stringify(l))))})}catch(e){}}
   jobs=[...map.values()].sort((a,b)=>(b.updated||0)-(a.updated||0));
+  {const s=map.get(cur.id);if(s&&s.rc&&JSON.stringify(s.rc)!==JSON.stringify(cur.rc||[])){cur.rc=s.rc;saveLocal()}}
   lastSync=t0;try{localStorage.setItem(SYNCKEY,String(t0))}catch(e){}
   saveLocal();setSync('เชื่อม Google Sheet แล้ว ✓ ทุกเครื่องเห็นประวัติเดียวกัน');
   if(!$('ov').hidden&&$('ov').dataset.v==='hist')renderHist();
@@ -604,6 +606,8 @@ function load(r){cur=norm(JSON.parse(JSON.stringify(r)));undo=[];saveLocal();fil
 
 // ---------- summary, report, files ----------
 function groups(r){return G.map(g=>{const o={g,ok:[],warn:[],bad:[],todo:0};CHK.filter(i=>i.g===g.id).forEach(i=>{const v=r.s[i.no];if(o[v])o[v].push(i);else o.todo++});return o}).filter(o=>o.ok.length+o.warn.length+o.bad.length+o.todo)}
+// receipts issued for a job: stored in the job (from the Sheet) + receipts made on this device
+function rcOf(r){const l=(r.rc||[]).slice();try{(JSON.parse(localStorage.getItem('jjt.carcheck.receipts')||'[]')||[]).forEach(x=>{if(x&&x.jobId===r.id&&!l.some(y=>y.no===x.no))l.push({no:x.no,net:x.net,date:x.date})})}catch(e){}return l}
 const noteOf=r=>String(r.n[NOTE]||'').trim();
 const fuelTxt=r=>r.fuel?r.fuel+(r.ft==='d'?' (หน้าปัดดิจิตอล)':' (หน้าปัดเข็ม)'):'';
 function partStatus(o){const n=o.ok.length+o.warn.length+o.bad.length+o.todo;return o.bad.length?['c-bad','มีเรื่องควรเปลี่ยน']:o.warn.length?['c-warn','ยังพอใช้ได้']:o.todo===n?['','ยังไม่ตรวจ']:o.todo?['','ตรวจแล้ว '+(n-o.todo)+'/'+n]:['c-ok','ดีอยู่ทั้งหมด']}
@@ -628,12 +632,13 @@ function renderSum(){
  <div class="vd ${vc}">${esc(vt)}</div>
  <div style="font-weight:600">ควรเปลี่ยน ${c.bad} • ยังพอใช้ได้ ${c.warn} • ดีอยู่ ${c.ok} • ค่าใช้จ่ายรวม ${c.cost.toLocaleString('th-TH')} บาท</div>
  ${groups(r).map(o=>{const s=partStatus(o);return`<div class="ps"><h4 class="${s[0]}"><span>${o.g.t}</span><span style="font-size:14px">${s[1]}</span></h4><div class="cols"><div class="c-bad"><b>ควรเปลี่ยน (${o.bad.length})</b>${li(o.bad)}</div><div class="c-warn"><b>ยังพอใช้ได้ (${o.warn.length})</b>${li(o.warn)}</div><div class="c-ok"><b>ดีอยู่ (${o.ok.length})</b>${li(o.ok)}</div></div></div>`}).join('')}
+ ${rcOf(r).length?`<div class="ps"><h4><span>ใบเสร็จของงานนี้</span></h4><div style="padding:6px 12px;display:grid;gap:6px">${rcOf(r).map(x=>`<div>🧾 <a href="members.html?rc=${encodeURIComponent(x.no)}"><b>${esc(x.no)}</b></a> • ${fmtDate(x.date)} • ${(+x.net||0).toLocaleString('th-TH')} บาท</div>`).join('')}</div></div>`:''}
  ${noteOf(r)?`<div class="ps"><h4><span>หมายเหตุ</span></h4><div style="padding:8px 12px;white-space:pre-wrap">${esc(noteOf(r))}</div></div>`:''}
  <div class="acts" style="margin-top:14px">
   <button class="btn pri" data-finish>จบงานและบันทึก</button>
   <button class="btn" data-img>บันทึกใบรายงาน (รูปภาพ ส่ง LINE ได้)</button>
   <button class="btn" data-ro>ใบสั่งซ่อม / PDF</button>
-  <button class="btn" data-mrcjob>ออกใบเสร็จ + สะสมแต้ม</button>
+  <button class="btn" data-mrcjob${r.status==='done'?'':' style="opacity:.55" title="ต้องจบงานก่อน"'}>${rcOf(r).length?'ออกใบเสร็จเพิ่ม':'ออกใบเสร็จ + สะสมแต้ม'}${r.status==='done'?'':' (ต้องจบงานก่อน)'}</button>
   <button class="btn" data-copy>คัดลอกข้อความสรุป</button>
   <button class="btn" data-csv>ไฟล์ Excel (CSV)</button>
   ${EMB?'':'<button class="btn" data-print>พิมพ์</button>'}
@@ -647,7 +652,7 @@ function renderHist(){
   if(hu.dataset.k!==want){hu.innerHTML=want;hu.dataset.k=want;hu.value=sel}}
  const who=hu?hu.value:'';
  const list=jobs.filter(j=>j&&j.info&&(!who||j.by===who||j.editBy===who||j.info.who===who)&&(!q||[j.info.plate,j.info.model,j.info.owner,j.info.job,j.info.tel].some(v=>String(v||'').toLowerCase().includes(q))));
- $('hl').innerHTML=list.length?list.map(j0=>{const j=norm(JSON.parse(JSON.stringify(j0))),c=counts(j),[vc,vt]=verdict(c);return`<div class="hrow"><div class="tx"><b>${esc(j.info.plate||'ไม่ระบุทะเบียน')}</b> ${esc(j.info.model||'')} <span class="tag ${j.status==='done'?vc:'v-todo'}">${j.status==='done'?esc(vt):'ยังไม่จบงาน '+c.done+'/'+N}</span><div>${fmtDate(j.info.date)}${j.info.owner?' • '+esc(j.info.owner):''}${j.info.job?' • ใบงาน '+esc(j.info.job):''}${c.cost?' • '+c.cost.toLocaleString('th-TH')+' บ.':''}${j.by?' • เปิดงานโดย '+esc(j.by):''}${j.editBy&&j.editBy!==j.by?' • แก้ล่าสุดโดย '+esc(j.editBy):''}</div></div><button class="btn" data-open="${esc(j.id)}">เปิด</button>${isAdmin()?`<button class="btn" data-del="${esc(j.id)}">ลบ</button>`:''}</div>`}).join(''):`<div class="empty">${q?'ไม่พบงานที่ค้นหา':'ยังไม่มีประวัติงาน'}</div>`;
+ $('hl').innerHTML=list.length?list.map(j0=>{const j=norm(JSON.parse(JSON.stringify(j0))),c=counts(j),[vc,vt]=verdict(c);return`<div class="hrow"><div class="tx"><b>${esc(j.info.plate||'ไม่ระบุทะเบียน')}</b> ${esc(j.info.model||'')} <span class="tag ${j.status==='done'?vc:'v-todo'}">${j.status==='done'?esc(vt):'ยังไม่จบงาน '+c.done+'/'+N}</span>${rcOf(j).length?` <span class="tag v-ok">🧾 ${esc(rcOf(j).map(x=>x.no).join(', '))}</span>`:''}<div>${fmtDate(j.info.date)}${j.info.owner?' • '+esc(j.info.owner):''}${j.info.job?' • ใบงาน '+esc(j.info.job):''}${c.cost?' • '+c.cost.toLocaleString('th-TH')+' บ.':''}${j.by?' • เปิดงานโดย '+esc(j.by):''}${j.editBy&&j.editBy!==j.by?' • แก้ล่าสุดโดย '+esc(j.editBy):''}</div></div><button class="btn" data-open="${esc(j.id)}">เปิด</button>${isAdmin()?`<button class="btn" data-del="${esc(j.id)}">ลบ</button>`:''}</div>`}).join(''):`<div class="empty">${q?'ไม่พบงานที่ค้นหา':'ยังไม่มีประวัติงาน'}</div>`;
 }
 async function saveFile(name,blob){
  if(DL){try{await DL.save({filename:name,data:blob});toast('บันทึกไฟล์แล้ว')}catch(e){toast(e&&e.code==='declined'?'ยกเลิกการบันทึก':e&&e.code==='host_unavailable'?'แอปนี้บันทึกไฟล์ไม่ได้ ลองเปิดในเบราว์เซอร์':'บันทึกไฟล์ไม่ได้')}return}
@@ -812,7 +817,7 @@ document.addEventListener('click',async e=>{
  if(d.fuel){push();cur.fuel=cur.fuel===d.fuel?'':d.fuel;update();touch();return}
  if(d.ft){push();cur.ft=d.ft;update();touch();return}
  if(d.pdel){if(!confirm('ลบรูปนี้?'))return;push();const id=d.pdel;cur.ph=cur.ph.filter(p=>p.id!==id);delete PH[id];if(phq.up.some(q=>q.id===id))phq.up=phq.up.filter(q=>q.id!==id);else phq.del.push(id);phSave();renderPh();touch();flush();toast('ลบรูปแล้ว');return}
- if('mrcjob' in d){try{localStorage.setItem('jjt.carcheck.handoff',JSON.stringify({cur:{info:cur.info,s:cur.s,n:cur.n,p:cur.p},items:CHK.map(i=>({no:i.no,n:i.n})),t:Date.now()}))}catch(err){}await flush();location.href='members.html?job=1';return}
+ if('mrcjob' in d){if(cur.status!=='done'){toast('ต้องกด “จบงานและบันทึก” ก่อน จึงจะออกใบเสร็จได้');return}try{localStorage.setItem('jjt.carcheck.handoff',JSON.stringify({id:cur.id,cur:{id:cur.id,info:cur.info,s:cur.s,n:cur.n,p:cur.p},items:CHK.map(i=>({no:i.no,n:i.n})),t:Date.now()}))}catch(err){}await flush();location.href='members.html?job=1';return}
  if(d.f&&b.parentElement.id==='filt'){filter=d.f;$('filt').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));update();return}
  if(d.go||d.z){const gid=d.go||(G.find(g=>g.z===d.z)||{}).id;if(!gid)return;filter='all';$('filt').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.f==='all'));update();$('sec-'+gid).scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});return}
  if(b.id==='bUndo'){if(!undo.length)return;cur=norm(JSON.parse(undo.pop()));fillInputs();update();renderPh();touch();return}
