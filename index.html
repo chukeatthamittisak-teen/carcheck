@@ -133,15 +133,6 @@ button{cursor:pointer}
 .tag{font-size:13px;padding:2px 8px;border-radius:8px;font-weight:600}
 .srch{width:100%;min-height:46px;padding:8px 12px;border:1.5px solid var(--line);border-radius:10px;font-size:16px;margin-bottom:6px}
 .cpy{width:100%;height:50vh;font-size:15px;border:1.5px solid var(--line);border-radius:10px;padding:10px}
-.mrule{background:var(--card);border-left:5px solid var(--blue);border-radius:10px;padding:10px 12px;font-size:14px;margin:6px 0 10px}
-.mnew{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0}.mnew summary{font-weight:600;cursor:pointer;color:var(--blue)}
-.msrc{font-size:13px;color:var(--mut);margin:4px 0}
-.mbal{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between;background:var(--blue);color:#fff;border-radius:14px;padding:16px 18px;margin:8px 0}.mbal>div:first-child{flex:1 1 16em}
-.mpb{height:12px;border-radius:6px;background:rgba(255,255,255,.25);overflow:hidden;margin:8px 0 6px}.mpb span{display:block;height:100%;background:#3ccf7d}
-.mst{display:grid;gap:2px;font-size:14px}.mst b{font-family:Kanit,sans-serif;font-size:18px}
-.mbox{border:1.5px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}.mbox h4{margin:0 0 8px;font-size:17px}.mbox.moff{background:var(--card)}
-.mprev{font-weight:600;color:var(--ok)}
-.rot tr.mvoid td{color:var(--mut);text-decoration:line-through}.rot tr.mvoid td:last-child{text-decoration:none}
 @media(max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}.side{position:static}.carbox{grid-template-columns:minmax(0,190px) minmax(0,1fr)}
  .mbar{display:flex;position:sticky;top:0;z-index:20;background:var(--blue);color:#fff;padding:10px 16px;gap:12px;align-items:center;font-size:15px;margin:0 calc(-1*max(3vw,14px)) 12px}.mbar .bar{flex:1;margin:0}.mbar button{background:#fff;color:var(--blue);border:0;border-radius:8px;min-height:40px;padding:4px 14px;font-weight:700}}
 @media(max-width:640px){.it{grid-template-columns:2em minmax(0,1fr)}.seg{grid-column:1/-1}.seg button{flex:1;min-height:54px;font-size:16px}.ex{grid-column:1/-1}.carbox{grid-template-columns:minmax(0,140px) minmax(0,1fr)}.brand img{height:44px}.head .acts{width:100%}.head .acts .btn{flex:1 1 auto}.ps .cols{grid-template-columns:1fr}.ps .cols div+div{border-left:0}}
@@ -157,7 +148,6 @@ button{cursor:pointer}
       <button class="btn" id="bUser" hidden></button>
       <button class="btn" id="bNew">งานใหม่</button>
       <button class="btn" id="bHist">ประวัติงาน</button>
-      <button class="btn" id="bMem">สมาชิก / แต้ม</button>
       <button class="btn" id="bUndo" disabled>ย้อนกลับ</button>
       <button class="btn" id="bRO">ใบสั่งซ่อม</button>
       <button class="btn pri" id="bSum">สรุปผล / จบงาน</button>
@@ -382,7 +372,6 @@ async function adminLog(user){openPane('ulog','<h3>บันทึกการ�
   lastSync=t0;try{localStorage.setItem(SYNCKEY,String(t0))}catch(e){}
   saveLocal();setSync('เชื่อม Google Sheet แล้ว ✓ ทุกเครื่องเห็นประวัติเดียวกัน');
   if(!$('ov').hidden&&$('ov').dataset.v==='hist')renderHist();
-  mRefresh();
  }catch(e){setSync('ออฟไลน์อยู่ เก็บในเครื่องนี้ก่อน จะส่งขึ้น Google Sheet เมื่อต่อเน็ต')}
  finally{cloudBusy=false}
 }
@@ -398,7 +387,7 @@ async function flush(){clearTimeout(wT);if((!DB&&!CLOUD())||!hasData(cur))return
  writing=false;if(again){again=false;flush()}}
 if(window.claude&&typeof window.claude.use==='function'){
  window.claude.use('downloads').then(d=>{DL=d}).catch(()=>{});
- window.claude.use('db').then(db=>{if(!db)return;DB=db;setTimeout(()=>mAttachDB(db),0);setSync('กำลังเชื่อมต่อข้อมูลออนไลน์…');
+ window.claude.use('db').then(db=>{if(!db)return;DB=db;setSync('กำลังเชื่อมต่อข้อมูลออนไลน์…');
   const tm=setTimeout(()=>{if(!online)setSync('ยังเชื่อมต่อข้อมูลออนไลน์ไม่ได้ ข้อมูลอยู่ในเครื่องนี้ก่อน')},10000);
   db.collection('jobs').orderBy('updated','desc').limit(500).onSnapshot(s=>{
    const local=jobs.slice();
@@ -549,7 +538,6 @@ function renderSum(){
   <button class="btn pri" data-finish>จบงานและบันทึก</button>
   <button class="btn" data-img>บันทึกใบรายงาน (รูปภาพ ส่ง LINE ได้)</button>
   <button class="btn" data-ro>ใบสั่งซ่อม / PDF</button>
-  <button class="btn" data-mjob>สะสมแต้มสมาชิก</button>
   <button class="btn" data-copy>คัดลอกข้อความสรุป</button>
   <button class="btn" data-csv>ไฟล์ Excel (CSV)</button>
   ${EMB?'':'<button class="btn" data-print>พิมพ์</button>'}
@@ -702,115 +690,6 @@ async function roPrint(){toast('กำลังเตรียมพิมพ์
  await Promise.all([...box.images||box.querySelectorAll('img')].map(im=>im.complete?0:new Promise(r=>im.onload=r)));
  document.body.classList.add('pro');const done=()=>{document.body.classList.remove('pro');removeEventListener('afterprint',done)};addEventListener('afterprint',done);
  try{window.print()}catch(e){}setTimeout(done,60000)}
-// ---------- members & points: 1 point per full 500 baht on one receipt, 100 points = 5% off one bill, points last 24 months ----------
-const PT_BAHT=500,PT_GOAL=100,PT_PCT=5,PT_MONTHS=24,MKEY='jjt.carcheck.members';
-let members=[],mCloud=null,mDBon=false;try{members=JSON.parse(localStorage.getItem(MKEY)||'[]');if(!Array.isArray(members))members=[]}catch(e){members=[]}
-const telKey=s=>String(s||'').replace(/\D/g,'');
-const addMonths=(s,n)=>{const[y,m,d]=String(s).split('-').map(Number);const x=new Date(y,m-1+n,d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
-const addDays=(s,n)=>{const[y,m,d]=String(s).split('-').map(Number);const x=new Date(y,m-1,d+n);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
-const ptsOf=a=>Math.floor(num(a)/PT_BAHT);
-const mB=v=>(+v||0).toLocaleString('th-TH',{minimumFractionDigits:0,maximumFractionDigits:2});
-const whoAmI=()=>AUTH?AUTH.name:(cur.info.who||'');
-function ledger(m,asOf){asOf=asOf||today();
- const ev=(m.tx||[]).filter(t=>t&&!t.void).slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.t||0)-(b.t||0));
- const lots=[];let earned=0,used=0;
- for(const t of ev){if(t.type==='earn'){earned+=t.pts;if(t.pts>0)lots.push({id:t.id,date:t.date,exp:addMonths(t.date,PT_MONTHS),left:t.pts})}
-  else if(t.type==='redeem'){used+=t.pts;let need=t.pts;for(const l of lots){if(!need)break;if(l.exp<=t.date||!l.left)continue;const u=Math.min(l.left,need);l.left-=u;need-=u}}}
- const live=lots.filter(l=>l.left>0&&l.exp>asOf),bal=live.reduce((a,l)=>a+l.left,0);
- const expired=lots.filter(l=>l.left>0&&l.exp<=asOf).reduce((a,l)=>a+l.left,0);
- const soonDay=addDays(asOf,60),soon=live.filter(l=>l.exp<=soonDay);
- return{bal,earned,used,expired,live,soon,soonPts:soon.reduce((a,l)=>a+l.left,0),soonExp:soon.length?soon[0].exp:''}}
-function mergeM(a,b){if(!a)return b;if(!b)return a;const newer=(b.updated||0)>(a.updated||0)?b:a,map=new Map();
- [...(a.tx||[]),...(b.tx||[])].forEach(t=>{if(!t||!t.id)return;const o=map.get(t.id);map.set(t.id,o?Object.assign({},o,t,{void:o.void||t.void}):t)});
- return Object.assign({},newer,{tx:[...map.values()],updated:Math.max(a.updated||0,b.updated||0)})}
-function mSaveLocal(){try{localStorage.setItem(MKEY,JSON.stringify(members))}catch(e){}}
-function mPutLocal(m){const i=members.findIndex(x=>x.id===m.id);if(i>=0)members[i]=mergeM(members[i],m);else members.push(m);mSaveLocal()}
-function mAttachDB(db){db.collection('members').onSnapshot(s=>{const local=members.slice();mDBon=!s.metadata.fromCache;
-  s.docs.map(d=>d.data()).filter(m=>m&&m.id).forEach(m=>{const i=members.findIndex(x=>x.id===m.id);if(i>=0)members[i]=mergeM(members[i],m);else members.push(m)});
-  if(mDBon)local.forEach(l=>{if(!s.docs.some(d=>d.id===l.id))db.collection('members').doc(l.id).set(l).catch(()=>{})});
-  mSaveLocal();mRerender()},()=>{})}
-async function mRefresh(){if(DB||!CLOUD()||(!AUTH&&!LEGACY))return;
- try{const res=await api({action:'mlist'});if(res&&res.ok&&Array.isArray(res.members)){mCloud=true;const up=[];
-   const srv=new Map(res.members.filter(m=>m&&m.id).map(m=>[m.id,m]));
-   members.forEach(l=>{const s=srv.get(l.id);if(!s||(l.updated||0)>(s.updated||0)||(l.tx||[]).some(t=>{const o=(s.tx||[]).find(x=>x.id===t.id);return!o||(t.void&&!o.void)}))up.push(l)});
-   srv.forEach(m=>{const i=members.findIndex(x=>x.id===m.id);if(i>=0)members[i]=mergeM(members[i],m);else members.push(m)});mSaveLocal();
-   for(const l of up){try{await api({action:'msave',member:members.find(x=>x.id===l.id)})}catch(e){}}
-  }else if(res&&res.error!=='auth')mCloud=false}catch(e){}
- mRerender()}
-async function mStore(m){m.updated=Date.now();mPutLocal(m);const full=members.find(x=>x.id===m.id);
- if(DB){try{await DB.collection('members').doc(full.id).set(full)}catch(e){toast('บันทึกออนไลน์ไม่ได้ ข้อมูลยังอยู่ในเครื่องนี้')}return}
- if(CLOUD()&&(AUTH||LEGACY)){try{const res=await api({action:'msave',member:full});if(res&&res.ok){mCloud=true;if(res.member)mPutLocal(res.member)}else if(res&&res.error!=='auth')mCloud=false}catch(e){}}}
-function mWhere(){return DB?(mDBon?'ข้อมูลสมาชิกออนไลน์ เห็นได้ทุกเครื่อง':'กำลังเชื่อมต่อข้อมูลออนไลน์…'):CLOUD()?(mCloud===true?'ข้อมูลสมาชิกจาก Google Sheet ของร้าน เห็นได้ทุกเครื่อง':mCloud===false?'ข้อมูลสมาชิกเก็บในเครื่องนี้ก่อน (ยังไม่ได้เพิ่มโค้ดสมาชิกใน Google Apps Script ของร้าน)':'กำลังเชื่อม Google Sheet…'):'ข้อมูลสมาชิกเก็บในเครื่องนี้'}
-const RULES=`<div class="mrule">ใบเสร็จ 1 ใบ ทุก ${PT_BAHT} บาท = 1 แต้ม (เศษไม่สะสม) • ครบ ${PT_GOAL} แต้ม ใช้เป็นส่วนลด ${PT_PCT}% ได้ 1 บิล • แต้มมีอายุ ${PT_MONTHS} เดือนนับจากวันที่ในใบเสร็จ แต้มเก่าถูกใช้ก่อน</div>`;
-let mView='',mPre=null;
-function mRerender(){if($('ov').hidden)return;const v=$('ov').dataset.v;if(v==='mem')renderMembers();else if(v==='mone'&&mView)renderMember(mView,true)}
-function renderMembers(pre){if(pre!==undefined)mPre=pre;
- if($('ov').hidden||$('ov').dataset.v!=='mem'){openPane('mem',`<h3>สมาชิกสะสมแต้ม <button class="btn" data-x>ปิด</button></h3>${RULES}
- <input class="srch" id="mq" placeholder="ค้นหาชื่อ เบอร์โทร ทะเบียนรถ" autocomplete="off">
- <details class="mnew" id="mNewBox"><summary>+ สมัครสมาชิกใหม่</summary><div class="nu" style="margin-top:8px">
- <label>ชื่อลูกค้า<input id="mnName" autocomplete="off"></label><label>เบอร์โทร<input id="mnTel" type="tel" inputmode="tel" autocomplete="off"></label><label>ทะเบียนรถ<input id="mnPlate" autocomplete="off"></label></div>
- <div class="acts" style="margin-top:8px"><button class="btn pri" data-mnew>สมัครสมาชิก</button></div></details>
- <div class="msrc" id="mSrc"></div><div id="ml"></div>`);
-  if(mPre){$('mnName').value=mPre.name||'';$('mnTel').value=mPre.tel||'';$('mnPlate').value=mPre.plate||'';$('mq').value=mPre.tel||mPre.plate||'';if(!members.some(m=>m.id===telKey(mPre.tel)))$('mNewBox').open=true}}
- $('mSrc').textContent=mWhere();
- const q=($('mq').value||'').trim().toLowerCase(),qd=telKey(q);
- const list=members.filter(m=>m&&!m.del&&(!q||[m.name,m.plate].some(v=>String(v||'').toLowerCase().includes(q))||(qd.length>=3&&m.id.includes(qd)))).map(m=>({m,l:ledger(m)})).sort((a,b)=>(b.m.updated||0)-(a.m.updated||0));
- $('ml').innerHTML=list.length?list.slice(0,200).map(({m,l})=>`<div class="hrow"><div class="tx"><b>${esc(m.name||'ไม่ระบุชื่อ')}</b> <span class="tag ${l.bal>=PT_GOAL?'v-ok':'v-todo'}">${l.bal} แต้ม${l.bal>=PT_GOAL?' • ใช้ส่วนลดได้':''}</span><div>โทร ${esc(m.tel||'-')}${m.plate?' • '+esc(m.plate):''}${l.soonPts?' • <span style="color:var(--bad)">'+l.soonPts+' แต้มหมดอายุ '+fmtDate(l.soonExp)+'</span>':''}</div></div><button class="btn" data-mopen="${esc(m.id)}">เปิด</button></div>`).join(''):`<div class="empty">${q?'ไม่พบสมาชิก — กด “สมัครสมาชิกใหม่” ด้านบน':'ยังไม่มีสมาชิก'}</div>`;
-}
-function renderMember(id,keep){const m=members.find(x=>x.id===id);if(!m){renderMembers();return}mView=id;
- const keepVals=keep&&$('ov').dataset.v==='mone'?['meBill','meDate','meAmt','mrBill','mrAmt'].reduce((o,k)=>{const e=$(k);if(e)o[k]=e.value;return o},{}):null;
- const l=ledger(m),cnt=Math.floor(l.bal/PT_GOAL),pct=Math.min(100,l.bal%PT_GOAL||(l.bal?100:0));
- const tx=(m.tx||[]).slice().sort((a,b)=>a.date>b.date?-1:a.date<b.date?1:(b.t||0)-(a.t||0));
- openPane('mone',`<h3><span>${esc(m.name||'ไม่ระบุชื่อ')}</span><span class="acts"><button class="btn" data-mback>รายชื่อสมาชิก</button><button class="btn" data-x>ปิด</button></span></h3>
- <div class="nu"><label>ชื่อลูกค้า<input id="meName" value="${esc(m.name||'')}"></label><label>เบอร์โทร (รหัสสมาชิก)<input value="${esc(m.tel||'')}" disabled></label><label>ทะเบียนรถ<input id="mePlate" value="${esc(m.plate||'')}"></label></div>
- <div class="acts" style="margin:8px 0 4px"><button class="btn" data-msave>บันทึกชื่อ/ทะเบียน</button></div>
- <div class="mbal"><div><div class="big">${l.bal}<small> แต้ม</small></div><div class="mpb"><span style="width:${pct}%"></span></div>
- <div>${cnt?`<b>ใช้ส่วนลด ${PT_PCT}% ได้ ${cnt} ครั้ง</b>`:`อีก ${PT_GOAL-l.bal} แต้ม ได้ส่วนลด ${PT_PCT}%`}</div></div>
- <div class="mst"><div>สะสมทั้งหมด <b>${l.earned}</b></div><div>ใช้ไปแล้ว <b>${l.used}</b></div><div>หมดอายุไปแล้ว <b>${l.expired}</b></div></div></div>
- ${l.soonPts?`<div class="vd v-warn">${l.soonPts} แต้มจะหมดอายุภายใน 60 วัน (เร็วสุด ${fmtDate(l.soonExp)})</div>`:''}
- <div class="mbox"><h4>รับแต้มจากใบเสร็จ</h4><div class="nu"><label>เลขที่ใบเสร็จ<input id="meBill" autocomplete="off"></label><label>วันที่ใบเสร็จ<input id="meDate" type="date" value="${today()}" max="${today()}"></label><label>ยอดเงินในใบเสร็จ (บาท)<input id="meAmt" inputmode="decimal" autocomplete="off"></label></div>
- <div class="acts" style="margin-top:8px;align-items:center"><button class="btn pri" data-mearn>บันทึกแต้ม</button><span id="mePrev" class="mprev"></span></div></div>
- <div class="mbox${l.bal>=PT_GOAL?'':' moff'}"><h4>ใช้ ${PT_GOAL} แต้ม แลกส่วนลด ${PT_PCT}%</h4>${l.bal>=PT_GOAL?`<div class="nu"><label>เลขที่บิลที่ใช้ส่วนลด<input id="mrBill" autocomplete="off"></label><label>ยอดบิลก่อนลด (บาท)<input id="mrAmt" inputmode="decimal" autocomplete="off"></label></div>
- <div class="acts" style="margin-top:8px;align-items:center"><button class="btn pri" data-mredeem>ใช้ ${PT_GOAL} แต้ม</button><span id="mrPrev" class="mprev"></span></div>`:`<div style="color:var(--mut)">ยังมีแต้มไม่ครบ ${PT_GOAL} แต้ม</div>`}</div>
- <h4 style="margin:16px 0 4px;font-size:17px">ประวัติแต้ม</h4>
- ${tx.length?`<div style="overflow-x:auto"><table class="rot"><tr><th>วันที่</th><th>รายการ</th><th class="r">ยอดเงิน</th><th class="r">แต้ม</th><th>หมดอายุ</th>${isAdmin()?'<th></th>':''}</tr>${tx.map(t=>`<tr${t.void?' class="mvoid"':''}><td>${fmtDate(t.date)}</td><td>${t.type==='earn'?'รับแต้ม':'ใช้ส่วนลด '+PT_PCT+'%'}${t.bill?' • บิล '+esc(t.bill):''}${t.type==='redeem'?'<small>ลด '+mB(t.disc)+' บาท เหลือจ่าย '+mB(t.amt-t.disc)+' บาท</small>':''}<small>${t.by?'โดย '+esc(t.by):''}${t.void?' • ยกเลิกแล้ว'+(t.voidBy?' โดย '+esc(t.voidBy):''):''}</small></td><td class="r">${mB(t.amt)}</td><td class="r">${t.type==='earn'?'+':'−'}${t.pts}</td><td>${t.type==='earn'?fmtDate(addMonths(t.date,PT_MONTHS)):'-'}</td>${isAdmin()?`<td>${t.void?'':`<button class="btn" data-mvoid="${esc(t.id)}">ยกเลิก</button>`}</td>`:''}</tr>`).join('')}</table></div>`:'<div class="empty">ยังไม่มีรายการ</div>'}
- ${RULES}<div class="msrc">${esc(mWhere())}</div>`);
- if(keepVals)Object.entries(keepVals).forEach(([k,v])=>{const e=$(k);if(e)e.value=v});
- else if(mPre&&telKey(mPre.tel)===id){if(mPre.amt)$('meAmt').value=mPre.amt;if(mPre.bill)$('meBill').value=mPre.bill}
- mPrev()}
-function mPrev(){const a=$('meAmt'),p=$('mePrev');if(a&&p){const v=num(a.value);p.textContent=v?`ได้ ${ptsOf(v)} แต้ม`+(v%PT_BAHT&&v>0?` (เศษ ${mB(v%PT_BAHT)} บาทไม่นับ)`:''):''}
- const r=$('mrAmt'),q=$('mrPrev');if(r&&q){const v=num(r.value),d=Math.round(v*PT_PCT)/100;q.textContent=v?`ส่วนลด ${mB(d)} บาท • เหลือจ่าย ${mB(v-d)} บาท`:''}}
-function mTxId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
-async function mEarn(){const m=members.find(x=>x.id===mView);if(!m)return;const amt=num($('meAmt').value),bill=$('meBill').value.trim(),date=$('meDate').value||today();
- if(!bill){toast('ใส่เลขที่ใบเสร็จก่อน');return}if(amt<=0){toast('ใส่ยอดเงินในใบเสร็จ');return}if(date>today()){toast('วันที่ใบเสร็จอยู่ในอนาคต');return}
- const dup=members.find(x=>(x.tx||[]).some(t=>t.type==='earn'&&!t.void&&String(t.bill).trim().toLowerCase()===bill.toLowerCase()));
- if(dup&&!confirm(`ใบเสร็จเลขที่ ${bill} เคยใช้รับแต้มแล้ว (สมาชิก ${dup.name||dup.tel}) — บันทึกซ้ำ?`))return;
- const pts=ptsOf(amt);if(!pts&&!confirm(`ยอด ${mB(amt)} บาท ไม่ถึง ${PT_BAHT} บาท ได้ 0 แต้ม — บันทึกไว้เป็นประวัติ?`))return;
- if(addMonths(date,PT_MONTHS)<=today()){toast(`ใบเสร็จนี้เกิน ${PT_MONTHS} เดือนแล้ว แต้มหมดอายุ`);return}
- m.tx=(m.tx||[]).concat({id:mTxId(),type:'earn',date,bill,amt,pts,by:whoAmI(),t:Date.now()});await mStore(m);mPre=null;renderMember(m.id);toast(`บันทึก +${pts} แต้มแล้ว`)}
-async function mRedeem(){const m=members.find(x=>x.id===mView);if(!m)return;const amt=num($('mrAmt').value),bill=$('mrBill').value.trim();
- if(ledger(m).bal<PT_GOAL){toast(`แต้มไม่ครบ ${PT_GOAL}`);return}if(!bill){toast('ใส่เลขที่บิลก่อน');return}if(amt<=0){toast('ใส่ยอดบิล');return}
- const disc=Math.round(amt*PT_PCT)/100;if(!confirm(`ใช้ ${PT_GOAL} แต้ม ลด ${PT_PCT}% = ${mB(disc)} บาท\nบิล ${bill} ยอด ${mB(amt)} บาท เหลือจ่าย ${mB(amt-disc)} บาท`))return;
- m.tx=(m.tx||[]).concat({id:mTxId(),type:'redeem',date:today(),bill,amt,disc,pts:PT_GOAL,by:whoAmI(),t:Date.now()});await mStore(m);renderMember(m.id);toast(`ใช้ส่วนลด ${mB(disc)} บาทแล้ว`)}
-async function mNew(){const name=$('mnName').value.trim(),tel=$('mnTel').value.trim(),plate=$('mnPlate').value.trim(),id=telKey(tel);
- if(!name){toast('ใส่ชื่อลูกค้า');return}if(id.length<9){toast('ใส่เบอร์โทรให้ครบ (ใช้เป็นรหัสสมาชิก)');return}
- if(members.some(m=>m.id===id&&!m.del)){toast('เบอร์นี้เป็นสมาชิกอยู่แล้ว');renderMember(id);return}
- const m={id,name,tel,plate,created:Date.now(),by:whoAmI(),tx:[]};await mStore(m);renderMember(id);toast('สมัครสมาชิกแล้ว')}
-function mFromJob(){const f=cur.info,id=telKey(f.tel),c=counts(cur);const pre={name:f.owner||'',tel:f.tel||'',plate:f.plate||'',amt:c.cost?String(c.cost):'',bill:f.job||''};
- mPre=pre;if(id.length>=9&&members.some(m=>m.id===id&&!m.del)){renderMember(id);return}closePane();renderMembers(pre)}
-document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
- if(b.id==='bMem'){mPre=null;mView='';renderMembers();mRefresh();return}
- if('mjob' in d){mFromJob();mRefresh();return}
- if(d.mopen){renderMember(d.mopen);return}
- if('mback' in d){mView='';$('ov').dataset.v='';renderMembers();return}
- if('mnew' in d){mNew();return}
- if('mearn' in d){mEarn();return}
- if('mredeem' in d){mRedeem();return}
- if('msave' in d){const m=members.find(x=>x.id===mView);if(!m)return;m.name=$('meName').value.trim()||m.name;m.plate=$('mePlate').value.trim();await mStore(m);renderMember(m.id,true);toast('บันทึกแล้ว');return}
- if(d.mvoid){const m=members.find(x=>x.id===mView);const t=m&&(m.tx||[]).find(x=>x.id===d.mvoid);if(!t||!isAdmin())return;
-  if(!confirm(`ยกเลิกรายการ ${t.type==='earn'?'รับ '+t.pts+' แต้ม':'ใช้ส่วนลด'} บิล ${t.bill||'-'}?`))return;t.void=true;t.voidBy=whoAmI();t.voidT=Date.now();await mStore(m);renderMember(m.id,true);toast('ยกเลิกรายการแล้ว');return}
-});
-document.addEventListener('input',e=>{const id=e.target.id;if(id==='mq')renderMembers();else if(id==='meAmt'||id==='mrAmt')mPrev()});
 // ---------- events ----------
 renderStatic();fillInputs();update();
 document.addEventListener('input',e=>{const t=e.target;
