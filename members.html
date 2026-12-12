@@ -169,6 +169,7 @@ body.cardmode .wrap,body.cardmode .totop{display:none!important}#cardv{display:n
 .rcf2{text-align:center;border-top:1.5px dashed #000;padding-top:6px;margin-top:6px}
 #rcPrint{display:none}
 @media print{body.prc>*:not(#rcPrint){display:none!important}body.prc #rcPrint{display:block}body.prc .rcwrap{background:none;padding:0;display:block}body.prc .rcp{box-shadow:none;padding:0;margin:0 auto}}
+.bkbar{margin:0 0 8px}.bkbar .btn{font-weight:700}
 .jlink{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:#e8f1fa;border-left:4px solid var(--blue);border-radius:8px;padding:8px 10px;margin:0 0 10px;font-size:15px}
 .jtag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:20px;background:#d7f3e1;color:#0e6b37;margin-left:4px}
 </style>
@@ -218,8 +219,16 @@ const RCOPEN=new URLSearchParams(location.search).get('rc');
 let DB=null,DL=null;
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2200)}
 function setSync(t){$('sync').textContent=t}
-function openPane(v,html){$('pane').innerHTML=html;$('ov').dataset.v=v;$('ov').hidden=false;$('ov').scrollTop=0}
-function closePane(){$('ov').hidden=true;$('ov').dataset.v=''}
+// back button: every screen remembers the screen it came from
+let PSTACK=[],PBACK=false,RCVX=null;
+function openPane(v,html){const ov=$('ov'),was=ov.hidden?'':ov.dataset.v;
+ if(!PBACK&&was&&was!==v){const i=PSTACK.findIndex(s=>s.v===v);if(i>=0)PSTACK=PSTACK.slice(0,i);else PSTACK.push({v:was,html:$('pane').innerHTML.replace(/^<div class="bkbar">[\s\S]*?<\/div>/,'')})}
+ if(!was)PSTACK=[];
+ $('pane').innerHTML=`<div class="bkbar"><button class="btn" data-pback>← ย้อนกลับ</button></div>`+html;ov.dataset.v=v;ov.hidden=false;ov.scrollTop=0}
+function closePane(){$('ov').hidden=true;$('ov').dataset.v='';PSTACK=[]}
+function paneBack(){const s=PSTACK.pop();if(!s){closePane();return}
+ const R={mem:()=>renderMembers(),mone:()=>mView&&members.some(x=>x.id===mView)?renderMember(mView):renderMembers(),rc:()=>RC?renderRCForm():openRC(''),rcv:()=>RCVX?renderRCView(RCVX):renderRCList(),rcl:()=>renderRCList(),shop:()=>renderShop(),jobs:()=>jobPick()}[s.v];
+ PBACK=true;try{if(R)R();else openPane(s.v,s.html)}finally{PBACK=false}}
 async function saveFile(name,blob){if(EMB){toast('หน้าต่างนี้บันทึกไฟล์ไม่ได้');return}
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),3000);toast('บันทึกไฟล์แล้ว')}
 // ---------- Google Sheet (same Apps Script and same login as index.html) ----------
@@ -488,7 +497,7 @@ function rcHTML(x,lbl){const mm=x.member,u=mm&&mm.key&&cardBase()?cardBase()+'?c
  ${u?`<div class="rcqr">${qrSVG(u,120)}<small>สแกนดูแต้มล่าสุด</small></div>`:''}</div></div>`:`<div class="rcpt"><small>สมัครสมาชิกฟรี รับ 1 แต้มทุก ${PT_BAHT} บาท ครบ ${PT_GOAL} แต้ม ลด ${PT_PCT}%</small></div>`}
  <div class="rcf2"><div>ผู้รับเงิน ${esc(x.by||'..................')}</div><div>${esc(SHOP.foot||'')}</div></div></div>`}
 let rcSize='80';
-function renderRCView(x){openPane('rcv',`<h3><span>ใบเสร็จ ${esc(x.no)}</span><span class="acts"><button class="btn" data-rcnew>ออกใบใหม่</button><button class="btn" data-x>ปิด</button></span></h3>
+function renderRCView(x){RCVX=x;openPane('rcv',`<h3><span>ใบเสร็จ ${esc(x.no)}</span><span class="acts"><button class="btn" data-rcnew>ออกใบใหม่</button><button class="btn" data-x>ปิด</button></span></h3>
  <div class="acts" style="margin-bottom:10px"><button class="btn pri" data-rcprint="${esc(x.no)}">พิมพ์ / บันทึก PDF</button>${x.jobId?`<a class="btn" href="index.html?job=${encodeURIComponent(x.jobId)}" style="display:inline-grid;place-items:center;text-decoration:none;color:inherit">🔗 เปิดงานตรวจรถ${x.job?' '+esc(x.job):''}</a>`:''}<select class="srch" id="rcSize" style="width:auto;margin:0"><option value="80"${rcSize==='80'?' selected':''}>กระดาษใบเสร็จ 80 มม.</option><option value="58"${rcSize==='58'?' selected':''}>กระดาษใบเสร็จ 58 มม.</option><option value="a5"${rcSize==='a5'?' selected':''}>กระดาษ A5</option><option value="a4"${rcSize==='a4'?' selected':''}>กระดาษ A4</option></select></div>
  <div class="mrule" style="margin-bottom:10px">${rcPcOf(x.no)?`พิมพ์แล้ว <b>${rcPcOf(x.no)}</b> ครั้ง • `:''}ครั้งนี้จะพิมพ์เป็น <b>${rcLbl(rcPcOf(x.no)+1)}</b> <span style="color:var(--mut)">(${RC_ORIG} ชุดแรกเป็นต้นฉบับ ที่พิมพ์หลังจากนั้นเป็นสำเนา)</span></div>
  <div class="rcwrap s${rcSize}">${rcHTML(x,rcLbl(rcPcOf(x.no)+1))}</div>`)}
@@ -515,7 +524,7 @@ function openRC(src,tel){RC=rcNewDraft(src);if(tel){const m=members.find(x=>x.id
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(b.id==='bRC'){openRC('');return}
  if('rcjob' in d){openRC('job');return}
- if(b.id==='bRCJob'){openRC('');jobPick();return}
+ if(b.id==='bRCJob'){RC=null;jobPick();return}
  if('jpick' in d){jobPick();return}
  if(d.jsel){jobUse(d.jsel);return}
  if('jback' in d){renderRCForm();return}
@@ -562,7 +571,7 @@ function jobUse(id){const j=JOBS.find(x=>x.id===id);if(!j)return;
  if(!JOBITEMS.length){toast('เปิดหน้าโปรแกรมตรวจเช็ครถในเครื่องนี้ 1 ครั้งก่อน แล้วลองใหม่');return}
  const rc=jobRcs(j);if(rc.length&&!confirm('งานนี้ออกใบเสร็จแล้ว ('+rc.join(', ')+') — ออกอีกใบ?'))return;
  cur={id:j.id,info:j.info||{},s:j.s||{},n:j.n||{},p:j.p||{}};ITEMS=JOBITEMS;
- const old=RC,d=rcNewDraft('job');if(old){d.no=old.no||d.no;d.date=old.date||d.date;d.pay=old.pay||d.pay}RC=d;renderRCForm();toast('ดึงข้อมูลจากงานแล้ว ใส่ราคาให้ครบแล้วกดบันทึก')}
+ const old=RC,d=rcNewDraft('job');if(old){d.no=old.no||d.no;d.date=old.date||d.date;d.pay=old.pay||d.pay}RC=d;renderRCForm();if(!old)rcNoCloud();toast('ดึงข้อมูลจากงานแล้ว ใส่ราคาให้ครบแล้วกดบันทึก')}
 // write the receipt number into the job (in Google Sheet) so the inspection program shows it
 function jobLink(rec){const j=JOBS.find(x=>x.id===rec.jobId);if(j){j.rc=(j.rc||[]).filter(x=>x.no!==rec.no).concat({no:rec.no,net:rec.net,date:rec.date})}
  if(CLOUD()&&(AUTH||LEGACY))api({action:'jobrc',id:rec.jobId,rc:{no:rec.no,net:rec.net,date:rec.date,by:rec.by}}).catch(()=>{})}
@@ -570,6 +579,7 @@ function jobLink(rec){const j=JOBS.find(x=>x.id===rec.jobId);if(j){j.rc=(j.rc||[
 // ---------- start ----------
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if('x' in d){closePane();return}
+ if('pback' in d){paneBack();return}
  if(b.id==='lGo'){doLogin();return}
  if(b.id==='bUser'){openPane('user',`<h3>${esc(AUTH.name)} <button class="btn" data-x>ปิด</button></h3><p>สิทธิ์: <b>${AUTH.admin?'แอดมิน':'ช่าง'}</b></p><div class="acts"><button class="btn pri" data-logout>ออกจากระบบ</button></div>`);return}
  if('logout' in d){logout();return}
