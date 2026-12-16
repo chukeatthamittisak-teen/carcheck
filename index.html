@@ -468,40 +468,97 @@ function renderFuel(){const el=$('fuel');if(!el)return;const idx=FUEL.indexOf(cu
 
 // ---------- photos: before receiving, before repair, after repair, after handing back ----------
 const PG=[['in','รูปก่อนรับรถ'],['pre','รูปก่อนซ่อม'],['post','รูปหลังซ่อม'],['out','รูปหลังรับรถ']];
-const PHKEY='jjt.carcheck.photos',PHQ='jjt.carcheck.phq',PHMAX=5120;
-let PH={},phq={up:[],del:[]},phBusy=false;
+// the pictures live in Google Drive; this device keeps the newest ones in IndexedDB (much larger than localStorage)
+const PHKEY='jjt.carcheck.photos',PHQ='jjt.carcheck.phq',PHMAX=153600,PHMEM=3e7,PHKEEP=300;
+let PH={},phq={up:[],del:[]},phBusy=false,phDB=null;
 try{PH=JSON.parse(localStorage.getItem(PHKEY)||'{}')||{}}catch(e){PH={}}
 try{phq=Object.assign({up:[],del:[]},JSON.parse(localStorage.getItem(PHQ)||'{}'))}catch(e){}
+const idbDo=(mode,fn)=>new Promise((ok,no)=>{if(!phDB){no(new Error('no idb'));return}const t=phDB.transaction('p',mode),q=fn(t.objectStore('p'));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error)});
+const idbPut=(id,d)=>idbDo('readwrite',o=>o.put({id,d,t:Date.now()})).then(()=>true,()=>false);
+const idbDel=id=>idbDo('readwrite',o=>o.delete(id)).catch(()=>{});
+const idbGet=id=>idbDo('readonly',o=>o.get(id)).then(r=>r&&r.d||'');
+const phReady=(async()=>{try{phDB=await new Promise((ok,no)=>{const q=indexedDB.open('jjt-carcheck',1);q.onupgradeneeded=()=>q.result.createObjectStore('p',{keyPath:'id'}).createIndex('t','t');q.onsuccess=()=>ok(q.result);q.onerror=q.onblocked=()=>no(q.error)});
+  // move the photos kept by the older version out of localStorage
+  if(localStorage.getItem(PHKEY)){let all=true;for(const k of Object.keys(PH))if(!await idbPut(k,PH[k]))all=false;if(all)localStorage.removeItem(PHKEY)}
+  const n=await idbDo('readonly',o=>o.count());if(n>PHKEEP){const keep=new Set(phq.up.map(q=>q.id));let x=n-PHKEEP;const ks=await idbDo('readonly',o=>o.index('t').getAllKeys());for(const k of ks){if(x<=0)break;if(!keep.has(k)){await idbDel(k);x--}}}
+ }catch(e){}})();
 function phSave(){try{localStorage.setItem(PHQ,JSON.stringify(phq))}catch(e){}
- try{localStorage.setItem(PHKEY,JSON.stringify(PH))}catch(e){const keep=new Set(cur.ph.map(p=>p.id).concat(phq.up.map(q=>q.id)));Object.keys(PH).forEach(k=>{if(!keep.has(k))delete PH[k]});try{localStorage.setItem(PHKEY,JSON.stringify(PH))}catch(x){}}}
-// any picture, any size: shrink until the JPEG is at most 5 KB
+ // memory: drop pictures of other jobs when there are many (they come back from the device or from Drive)
+ let n=0;for(const k in PH)n+=PH[k].length;if(n>PHMEM){const keep=new Set(cur.ph.map(p=>p.id).concat(phDB?[]:phq.up.map(q=>q.id)));for(const k of Object.keys(PH)){if(n<=PHMEM)break;if(!keep.has(k)){n-=PH[k].length;delete PH[k]}}}}
+// any picture, any size: the largest size and quality whose JPEG is at most 150 KB
 async function shrink(file){const url=URL.createObjectURL(file);
  try{const im=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=url});
   const W0=im.naturalWidth||im.width,H0=im.naturalHeight||im.height;if(!W0||!H0)return null;
-  let s=Math.min(1,420/Math.max(W0,H0)),q=.6,b=null;const cv=document.createElement('canvas');
-  for(let k=0;k<20;k++){const w=Math.max(24,Math.round(W0*s)),h=Math.max(24,Math.round(H0*s));cv.width=w;cv.height=h;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(im,0,0,w,h);
-   b=await new Promise(r=>cv.toBlob(r,'image/jpeg',q));if(b&&b.size<=PHMAX)break;if(q>.36)q-=.08;else s*=.82}
+  let b=null;const cv=document.createElement('canvas');
+  size:for(const m of [1600,1400,1200,1000,800,600,400]){const s=Math.min(1,m/Math.max(W0,H0)),w=Math.max(24,Math.round(W0*s)),h=Math.max(24,Math.round(H0*s));cv.width=w;cv.height=h;const g=cv.getContext('2d');g.imageSmoothingQuality='high';g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(im,0,0,w,h);
+   for(const q of [.85,.75,.65,.55]){b=await new Promise(r=>cv.toBlob(r,'image/jpeg',q));if(b&&b.size<=PHMAX)break size}}
   if(!b||b.size>PHMAX)return null;
   return await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.onerror=()=>r(null);fr.readAsDataURL(b)})}
  catch(e){return null}finally{URL.revokeObjectURL(url)}}
 async function addPhotos(g,files){if(!files.length)return;toast('กำลังย่อรูป…');push();let n=0,bad=0;
  for(const f of files){const d=await shrink(f);if(!d){bad++;continue}
-  const id='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);PH[id]=d;cur.ph.push({id,g,t:Date.now(),by:AUTH?AUTH.name:(cur.info.who||'')});phq.up.push({id,job:cur.id,g});n++}
+  const id='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);PH[id]=d;await phReady;await idbPut(id,d);cur.ph.push({id,g,t:Date.now(),by:AUTH?AUTH.name:(cur.info.who||'')});phq.up.push({id,job:cur.id,g});n++}
  phSave();renderPh();if(n){touch();flush()}
- toast(n?`แนบรูปแล้ว ${n} รูป (ย่อเหลือรูปละไม่เกิน 5 KB)`+(bad?` • เปิดไม่ได้ ${bad} รูป`:''):'เปิดรูปนี้ไม่ได้ ลองรูปอื่น')}
+ toast(n?`แนบรูปแล้ว ${n} รูป `+(bad?` • เปิดไม่ได้ ${bad} รูป`:''):'เปิดรูปนี้ไม่ได้ ลองรูปอื่น')}
+// ---------- replace old small photos with the originals from the phone's gallery ----------
+// the user picks many pictures at once; each is compared with the old photos of every job and swapped in when it is the same picture
+async function phSig(src){const im=await loadImg(src);if(!im||!im.width)return null;const n=32,cv=document.createElement('canvas');let w=im.width,h=im.height;
+ // step down so that every pixel counts, not only a few samples
+ let c=document.createElement('canvas');c.width=256;c.height=256;let g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(im,0,0,256,256);
+ const d=g.getImageData(0,0,256,256).data,v=new Float32Array(n*n);for(let y=0;y<256;y++)for(let x=0;x<256;x++){const i=(y*256+x)*4;v[(y>>3)*n+(x>>3)]+=.299*d[i]+.587*d[i+1]+.114*d[i+2]}
+ let m=0;for(const a of v)m+=a;m/=v.length;let q=0;for(let i=0;i<v.length;i++){v[i]-=m;q+=v[i]*v[i]}q=Math.sqrt(q)||1;for(let i=0;i<v.length;i++)v[i]/=q;return{v,r:w/h,max:Math.max(w,h)}}
+const sigCos=(a,b)=>{if(Math.abs(a.r/b.r-1)>.03)return 0;let t=0;for(let i=0;i<a.v.length;i++)t+=a.v[i]*b.v[i];return t};
+const phJobs=()=>[cur,...jobs.filter(j=>j&&j.id!==cur.id)].filter(j=>Array.isArray(j.ph)&&j.ph.length);
+let phSwapBusy=false;
+async function swapOriginals(files){if(!files.length||phSwapBusy)return;phSwapBusy=true;const msg=t=>{const e=$('phSwapMsg');if(e)e.textContent=t;else toast(t)};
+ try{msg('กำลังเตรียมรูปเดิม…');const old=[];
+  for(const j of phJobs()){await phFetch(j);for(const p of j.ph)if(PH[p.id]&&isOldPh(PH[p.id])){const g=await phSig(PH[p.id]);if(g)old.push({j,p,g})}}
+  if(!old.length){msg('ไม่มีรูปเดิมที่ต้องเปลี่ยน');return}
+  const pairs=[];let k=0;for(const f of files){msg('กำลังเทียบรูป '+(++k)+' / '+files.length);const u=URL.createObjectURL(f);try{const g=await phSig(u);if(g&&g.max>=600)old.forEach(o=>{const c=sigCos(g,o.g);if(c>.985)pairs.push({f,o,c})})}finally{URL.revokeObjectURL(u)}}
+  pairs.sort((a,b)=>b.c-a.c);const uf=new Set(),uo=new Set(),pick=pairs.filter(x=>!uf.has(x.f)&&!uo.has(x.o)&&(uf.add(x.f),uo.add(x.o),true));
+  let n=0;const ch=new Set();await phReady;
+  for(const {f,o} of pick){msg('กำลังเปลี่ยนรูป '+(n+1)+' / '+pick.length);const d=await shrink(f);if(!d||isOldPh(d))continue;
+   const j=o.j.id===cur.id?cur:jobs.find(x=>x&&x.id===o.j.id),p=j&&Array.isArray(j.ph)&&j.ph.find(x=>x.id===o.p.id);if(!p)continue;
+   const id='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);PH[id]=d;await idbPut(id,d);
+   const wait=phq.up.find(q=>q.id===p.id);phq.up=phq.up.filter(q=>q.id!==p.id);phq.up.push(wait?{id,job:j.id,g:p.g}:{id,job:j.id,g:p.g,rep:p.id});
+   delete PH[p.id];p.id=id;ch.add(j);n++}
+  if(n){undo=[];phSave();for(const j of ch)if(j!==cur)j.updated=Date.now();if(ch.has(cur)){touch();await flush()}saveLocal();renderPh();await refresh();phFlush()}
+  const left=old.length-n;msg((n?'เปลี่ยนเป็นรูปชัดแล้ว '+n+' รูป':'ไม่พบรูปต้นฉบับที่ตรงกับรูปเดิม')+(left?' • ยังเหลือรูปเดิม '+left+' รูป':' • ครบทุกรูปแล้ว'));toast(n?'เปลี่ยนเป็นรูปชัดแล้ว '+n+' รูป':'ไม่พบรูปที่ตรงกัน')}
+ catch(e){msg('เปลี่ยนรูปไม่สำเร็จ ลองใหม่อีกครั้ง')}finally{phSwapBusy=false}}
+function renderSwap(){openPane('swap',`<h3>เปลี่ยนรูปเดิมเป็นรูปชัด <button class="btn" data-x>ปิด</button></h3>
+ <p style="font-size:17px">เลือกรูปต้นฉบับจากแกลเลอรีของโทรศัพท์เครื่องที่ถ่าย เลือกได้ครั้งละหลายรูป โปรแกรมจะหาเองว่ารูปไหนตรงกับรูปเดิมของงานไหน แล้วเปลี่ยนให้ รูปที่ไม่ตรงจะไม่ถูกใช้</p>
+ <div class="pacts"><label class="pbtn">📁 เลือกรูปต้นฉบับ<input type="file" accept="image/*" multiple data-swap aria-label="เลือกรูปต้นฉบับ"></label></div><p id="phSwapMsg" role="status" style="font-size:18px;font-weight:700;min-height:1.6em"></p>`)}
 function renderPh(){const el=$('ph');if(!el)return;
- el.innerHTML=PG.map(([g,t])=>{const l=cur.ph.filter(p=>p.g===g);return`<div class="phg"><h4>${t} <small>${l.length?l.length+' รูป':'ยังไม่มีรูป'} • แนบได้ไม่จำกัด ระบบย่อรูปให้เหลือไม่เกิน 5 KB เอง</small></h4>
+ const nOld=cur.ph.filter(p=>PH[p.id]&&isOldPh(PH[p.id])).length;
+ el.innerHTML=(nOld?`<div class="phg"><h4>งานนี้มีรูปเดิมที่ไม่ชัด ${nOld} รูป</h4><div class="pacts"><button type="button" class="pbtn" data-swapopen>เปลี่ยนเป็นรูปชัด</button></div></div>`:'')+PG.map(([g,t])=>{const l=cur.ph.filter(p=>p.g===g);return`<div class="phg"><h4>${t} <small>${l.length?l.length+' รูป':'ยังไม่มีรูป'} • แนบได้ไม่จำกัด เก็บใน Google Drive</small></h4>
  ${l.length?`<div class="thumbs">${l.map(p=>PH[p.id]?`<div class="t"><img src="${PH[p.id]}" alt="${t}" data-pv="${p.id}"><button type="button" class="px" data-pdel="${p.id}" aria-label="ลบรูป">×</button></div>`:`<div class="t miss">กำลังโหลดรูป…<button type="button" class="px" data-pdel="${p.id}" aria-label="ลบรูป">×</button></div>`).join('')}</div>`:''}
  <div class="pacts"><label class="pbtn">📷 ถ่ายรูป<input type="file" accept="image/*" capture="environment" data-pg="${g}" aria-label="ถ่ายรูป ${t}"></label><label class="pbtn">📁 อัปโหลด<input type="file" accept="image/*" multiple data-pg="${g}" aria-label="อัปโหลด ${t}"></label></div></div>`}).join('')}
 async function phFlush(){if(phBusy||!CLOUD()||(!AUTH&&!LEGACY)||(!phq.up.length&&!phq.del.length))return;phBusy=true;
- try{for(const q of phq.up.slice()){if(!PH[q.id]){phq.up=phq.up.filter(x=>x.id!==q.id);continue}
-   const res=await api({action:'photo_put',id:q.id,job:q.job,g:q.g,d:PH[q.id]});if(!res||!res.ok)break;phq.up=phq.up.filter(x=>x.id!==q.id)}
+ try{await phReady;for(const q of phq.up.slice()){let d=PH[q.id];if(!d){try{d=await idbGet(q.id)}catch(e){continue}if(!d){phq.up=phq.up.filter(x=>x.id!==q.id);continue}}
+   const res=await api({action:'photo_put',id:q.id,job:q.job,g:q.g,d});if(!res||!res.ok)break;phq.up=phq.up.filter(x=>x.id!==q.id);if(q.rep){phq.del.push(q.rep);idbDel(q.rep)}phSave()}
   for(const id of phq.del.slice()){const res=await api({action:'photo_del',id});if(!res||!res.ok)break;phq.del=phq.del.filter(x=>x!==id)}}
  catch(e){}finally{phBusy=false;phSave()}}
-async function phFetch(r){if(!CLOUD()||(!AUTH&&!LEGACY)||!r.ph.some(p=>!PH[p.id]))return;
- try{const res=await api({action:'photo_get',job:r.id});if(res&&res.ok){(res.photos||[]).forEach(p=>{if(p&&p.id&&p.d)PH[p.id]=p.d});phSave();if(r.id===cur.id)renderPh()}}catch(e){}}
+// missing pictures: first from this device, then from Drive, four at a time
+let phF=null,phFid='';
+function phFetch(r){const miss=()=>r.ph.map(p=>p.id).filter(id=>!PH[id]);if(!miss().length)return Promise.resolve();if(phF&&phFid===r.id)return phF;
+ const show=()=>{if(r.id===cur.id)renderPh()};phFid=r.id;
+ const job=phF=(async()=>{try{await phReady;let got=0;for(const id of miss()){let d='';try{d=await idbGet(id)}catch(e){break}if(d){PH[id]=d;got++}}if(got)show();
+   if(!CLOUD()||(!AUTH&&!LEGACY))return;
+   const ids=miss();while(ids.length){const b=ids.splice(0,4).filter(id=>!PH[id]);if(!b.length)continue;const res=await api({action:'photo_get',job:r.id,ids:b});if(!res||!res.ok)break;
+    for(const p of res.photos||[])if(p&&p.id&&p.d){PH[p.id]=p.d;idbPut(p.id,p.d)}show()}phSave()}catch(e){}finally{if(phF===job)phF=null}})();return job}
 const loadImg=src=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=src});
-async function extrasOf(r){const ph={};for(const[g]of PG){ph[g]=[];for(const p of r.ph.filter(p=>p.g===g))if(PH[p.id]){const im=await loadImg(PH[p.id]);if(im)ph[g].push(im)}}
+// photos kept before 16 Dec 2026 are at most 5 KB: enlarge 3x smoothly and sharpen the edges for screen and print.
+// Only the shown copy changes; the stored photo stays as it is, and no detail is invented.
+const isOldPh=d=>d.length<6900;
+function enhance(im){try{
+ const w=im.width*3,h=im.height*3,cv=document.createElement('canvas');cv.width=w;cv.height=h;const g=cv.getContext('2d',{willReadFrequently:true});g.imageSmoothingQuality='high';g.drawImage(im,0,0,w,h);
+ const D=g.getImageData(0,0,w,h),d=D.data,n=w*h,L=new Float32Array(n),T=new Float32Array(n),B=new Float32Array(n),R=3;
+ for(let i=0;i<n;i++)L[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){let a=0;for(let k=-R;k<=R;k++)a+=L[y*w+Math.min(w-1,Math.max(0,x+k))];T[y*w+x]=a/(2*R+1)}
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){let a=0;for(let k=-R;k<=R;k++)a+=T[Math.min(h-1,Math.max(0,y+k))*w+x];B[y*w+x]=a/(2*R+1)}
+ for(let i=0;i<n;i++){const e=L[i]-B[i],m=Math.min(1,Math.max(0,(Math.abs(e)-2)/6)),u=e*1.1*m;d[i*4]+=u;d[i*4+1]+=u;d[i*4+2]+=u}
+ g.putImageData(D,0,0);return cv}catch(e){return im}}
+async function extrasOf(r){await phFetch(r);{const n=r.ph.filter(p=>!PH[p.id]).length;if(n)toast('มี '+n+' รูปยังโหลดไม่ได้ จะไม่อยู่ในเอกสารนี้')}const ph={};for(const[g]of PG){ph[g]=[];for(const p of r.ph.filter(p=>p.g===g))if(PH[p.id]){const im=await loadImg(PH[p.id]);if(im)ph[g].push(isOldPh(PH[p.id])?enhance(im):im)}}
  const gauge=r.fuel?await loadImg('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(gaugeSVG(r.ft,FUEL.indexOf(r.fuel),true))):null;return{ph,gauge}}
 // ---------- voice typing ----------
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -701,7 +758,7 @@ function paint(ctx,r,draw,X){X=X||{ph:{}};
 async function reportImage(r){
  try{await document.fonts.ready}catch(e){}
  const cv=document.createElement('canvas');cv.width=1080;cv.height=10;
- const X=await extrasOf(r);const H=Math.ceil(paint(cv.getContext('2d'),r,false,X));cv.height=H;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,1080,H);paint(g,r,true,X);
+ const X=await extrasOf(r);const H=Math.ceil(paint(cv.getContext('2d'),r,false,X));const S=Math.max(1,Math.min(2,Math.sqrt(16e6/(1080*H)),16000/H));cv.width=Math.round(1080*S);cv.height=Math.round(H*S);const g=cv.getContext('2d');g.scale(S,S);g.imageSmoothingQuality='high';g.fillStyle='#fff';g.fillRect(0,0,1080,H);paint(g,r,true,X);
  return new Promise(res=>cv.toBlob(res,'image/png'));
 }
 
@@ -723,16 +780,16 @@ function renderRO(){
  <p style="font-size:13px;color:var(--mut)">ในไฟล์ PDF / ใบที่พิมพ์ ข้อที่ยังไม่ซ่อมจะเป็นช่องว่าง ☐ ให้ติ๊กด้วยมือได้ พร้อมช่องเซ็นชื่อลูกค้า ช่างผู้ซ่อม และผู้ตรวจรับ</p>`);
  $('ov').scrollTop=keep}
 
-// draws the repair order as A4 pages (1240 x 1754 px = 150 dpi)
+// draws the repair order as A4 pages (1240 x 1754 units; S=2 gives 300 dpi, lower with very many photos to save phone memory)
 async function roPages(r){
  try{await document.fonts.ready}catch(e){}
  const W=1240,H=1754,M=70,F='"IBM Plex Sans Thai","Leelawadee UI",Tahoma,sans-serif',K='Kanit,'+F,f=r.info,bad=roItems(r),warn=ITEMS.filter(i=>r.s[i.no]==='warn');
- const pages=[];let g,y;
+ const S=r.ph.length>24?1.5:2,pages=[];let g,y;
  const txt=(s,x,yy,font,col,al)=>{g.font=font;g.fillStyle=col||'#111418';g.textAlign=al||'left';g.fillText(s,x,yy);g.textAlign='left'};
  const rect=(x,yy,w,h,col)=>{g.fillStyle=col;g.fillRect(x,yy,w,h)};
  const line=(x1,y1,x2,y2,col,w)=>{g.strokeStyle=col||'#c9d1dc';g.lineWidth=w||2;g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()};
  const C=[M,M+90,W-M-170,W-M-170,W-M];// column edges: no | item | (no price) | tick
- const newPage=first=>{const cv=document.createElement('canvas');cv.width=W;cv.height=H;g=cv.getContext('2d');rect(0,0,W,H,'#fff');pages.push(cv);y=M;
+ const newPage=first=>{const cv=document.createElement('canvas');cv.width=W*S;cv.height=H*S;g=cv.getContext('2d');g.scale(S,S);g.imageSmoothingQuality='high';rect(0,0,W,H,'#fff');pages.push(cv);y=M;
   const logo=$('logo');if(logo.complete&&logo.naturalHeight)g.drawImage(logo,M,y,logo.naturalWidth*(first?90:56)/logo.naturalHeight,first?90:56);
   txt('ใบสั่งซ่อม',W-M,y+(first?50:38),'600 '+(first?50:34)+'px '+K,'#111418','right');
   if(first){txt('เลขที่ใบงาน '+(f.job||'-')+'  •  วันที่ '+fmtDate(f.date),W-M,y+88,'24px '+F,'#545b69','right');y+=108}else y+=70;
@@ -769,9 +826,9 @@ async function roPages(r){
   line(X+10,y+90,X+sw-10,y+90,'#111418',2);txt('(                                        )',X+sw/2,y+128,'22px '+F,'#545b69','center');
   txt(s,X+sw/2,y+164,'600 23px '+F,'#111418','center');txt('วันที่ ......../......../........',X+sw/2,y+200,'21px '+F,'#545b69','center')});
  // photo pages: before receiving, before repair, after repair, after handing back
- if(PG.some(([k])=>(EX.ph[k]||[]).length)){newPage(false);const cw=(W-2*M-40)/3,ch=cw*.75;
-  PG.forEach(([k,t])=>{const l=EX.ph[k]||[];if(!l.length)return;room(110);y+=40;txt(t+' ('+l.length+' รูป)',M,y,'600 28px '+K);y+=20;
-   l.forEach((im,i)=>{if(i%3===0){if(i)y+=ch+20;if(room(ch+20)){}}const x=M+(i%3)*(cw+20);const s=Math.max(cw/im.width,ch/im.height),sw=cw/s,sh=ch/s;g.drawImage(im,(im.width-sw)/2,(im.height-sh)/2,sw,sh,x,y,cw,ch);g.strokeStyle='#c9d1dc';g.lineWidth=2;g.strokeRect(x,y,cw,ch)});y+=ch+30})}
+ if(PG.some(([k])=>(EX.ph[k]||[]).length)){newPage(false);const cw=(W-2*M-20)/2,ch=cw*.75;
+  PG.forEach(([k,t])=>{const l=EX.ph[k]||[];if(!l.length)return;room(80+ch);y+=40;txt(t+' ('+l.length+' รูป)',M,y,'600 28px '+K);y+=20;
+   l.forEach((im,i)=>{if(i%2===0){if(i)y+=ch+20;room(ch+20)}const x=M+(i%2)*(cw+20);const s=Math.max(cw/im.width,ch/im.height),sw=cw/s,sh=ch/s;g.drawImage(im,(im.width-sw)/2,(im.height-sh)/2,sw,sh,x,y,cw,ch);g.strokeStyle='#c9d1dc';g.lineWidth=2;g.strokeRect(x,y,cw,ch)});y+=ch+30})}
  pages.forEach((cv,i)=>{g=cv.getContext('2d');txt('JJT • ใบสั่งซ่อม '+(f.plate||'')+'   หน้า '+(i+1)+'/'+pages.length,W/2,H-34,'19px '+F,'#8a93a3','center')});
  return pages}
 
@@ -818,7 +875,8 @@ document.addEventListener('click',async e=>{
  if(d.all){push();CHK.filter(i=>i.g===d.all&&!cur.s[i.no]).forEach(i=>cur.s[i.no]='ok');update();touch();toast('ตั้งข้อที่ยังไม่ตรวจในหมวดนี้เป็น “ดีอยู่” แล้ว');return}
  if(d.fuel){push();cur.fuel=cur.fuel===d.fuel?'':d.fuel;update();touch();return}
  if(d.ft){push();cur.ft=d.ft;update();touch();return}
- if(d.pdel){if(!confirm('ลบรูปนี้?'))return;push();const id=d.pdel;cur.ph=cur.ph.filter(p=>p.id!==id);delete PH[id];if(phq.up.some(q=>q.id===id))phq.up=phq.up.filter(q=>q.id!==id);else phq.del.push(id);phSave();renderPh();touch();flush();toast('ลบรูปแล้ว');return}
+ if('swapopen' in d){renderSwap();return}
+ if(d.pdel){if(!confirm('ลบรูปนี้?'))return;push();const id=d.pdel;cur.ph=cur.ph.filter(p=>p.id!==id);delete PH[id];idbDel(id);if(phq.up.some(q=>q.id===id))phq.up=phq.up.filter(q=>q.id!==id);else phq.del.push(id);phSave();renderPh();touch();flush();toast('ลบรูปแล้ว');return}
  if('mrcjob' in d){if(cur.status!=='done'){toast('ต้องกด “จบงานและบันทึก” ก่อน จึงจะออกใบเสร็จได้');return}try{localStorage.setItem('jjt.carcheck.handoff',JSON.stringify({id:cur.id,cur:{id:cur.id,info:cur.info,s:cur.s,n:cur.n,p:cur.p},items:CHK.map(i=>({no:i.no,n:i.n})),t:Date.now()}))}catch(err){}await flush();location.href='members.html?job=1';return}
  if(d.f&&b.parentElement.id==='filt'){filter=d.f;$('filt').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));update();return}
  if(d.go||d.z){const gid=d.go||(G.find(g=>g.z===d.z)||{}).id;if(!gid)return;filter='all';$('filt').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.f==='all'));update();$('sec-'+gid).scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});return}
@@ -856,9 +914,10 @@ document.addEventListener('click',async e=>{
  if('print' in d){closePane();try{window.print()}catch(err){}return}
 });
 $('ov').addEventListener('click',e=>{if(e.target.id==='ov')closePane()});
-document.addEventListener('click',e=>{const pv=e.target.closest('[data-pv]');if(pv&&PH[pv.dataset.pv]){const p=cur.ph.find(x=>x.id===pv.dataset.pv)||{};openPane('pv',`<h3>${esc((PG.find(x=>x[0]===p.g)||[,'รูป'])[1])} <button class="btn" data-x>ปิด</button></h3><img class="pvimg" src="${PH[pv.dataset.pv]}" alt=""><p style="font-size:13px;color:var(--mut)">${p.by?'แนบโดย '+esc(p.by)+' • ':''}${p.t?new Date(p.t).toLocaleString('th-TH',{dateStyle:'medium',timeStyle:'short'}):''}</p>`);return}
+document.addEventListener('click',e=>{const pv=e.target.closest('[data-pv]');if(pv&&PH[pv.dataset.pv]){const p=cur.ph.find(x=>x.id===pv.dataset.pv)||{};openPane('pv',`<h3>${esc((PG.find(x=>x[0]===p.g)||[,'รูป'])[1])} <button class="btn" data-x>ปิด</button></h3><img class="pvimg" src="${PH[pv.dataset.pv]}" alt=""><p style="font-size:13px;color:var(--mut)">${p.by?'แนบโดย '+esc(p.by)+' • ':''}${p.t?new Date(p.t).toLocaleString('th-TH',{dateStyle:'medium',timeStyle:'short'}):''}</p>`);
+  if(isOldPh(PH[pv.dataset.pv]))loadImg(PH[pv.dataset.pv]).then(im=>{const el=document.querySelector('.pvimg');if(im&&el&&el.src===im.src){const c=enhance(im);if(c!==im)el.src=c.toDataURL('image/jpeg',.9)}});return}
  const gs=e.target.closest('svg[data-gauge]');if(gs){const rc=gs.getBoundingClientRect(),f=(e.clientX-rc.left)/rc.width;const i=Math.max(0,Math.min(4,Math.round((f-.17)/.66*4)));push();cur.fuel=FUEL[i];update();touch()}});
-document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.pg){const fs=[...(t.files||[])];t.value='';addPhotos(t.dataset.pg,fs)}});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&'swap' in t.dataset){const fs=[...(t.files||[])];t.value='';swapOriginals(fs);return}if(t.dataset&&t.dataset.pg){const fs=[...(t.files||[])];t.value='';addPhotos(t.dataset.pg,fs)}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='pinIn')document.querySelector('[data-pinok]').click();if(e.key==='Enter'&&e.target.id==='lPin')doLogin()});
 const bTop=$('bTop');addEventListener('scroll',()=>{bTop.hidden=scrollY<500},{passive:true});bTop.addEventListener('click',()=>{try{scrollTo({top:0,behavior:'smooth'})}catch(e){scrollTo(0,0)}});
 document.addEventListener('change',e=>{if(e.target.id==='logU')adminLog(e.target.value);if(e.target.id==='hu')renderHist()});
