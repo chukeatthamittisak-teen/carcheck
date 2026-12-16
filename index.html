@@ -329,16 +329,16 @@ const fmtDate=d=>{if(!d)return'-';const[y,m,dd]=String(d).split('-').map(Number)
 const num=v=>parseFloat(String(v||'').replace(/,/g,''))||0;
 let EMB=false;try{EMB=window.self!==window.top}catch(e){EMB=true}
 const blank=()=>({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),status:'draft',created:Date.now(),updated:Date.now(),info:{date:today()},fuel:'',ft:'n',s:{},n:{},p:{},k:{},r:{},ph:[]});
-const norm=r=>{['n','p','k','info','s','r'].forEach(f=>r[f]=r[f]&&typeof r[f]==='object'?r[f]:{});r.fuel=r.fuel||'';r.ft=r.ft==='d'?'d':'n';r.ph=Array.isArray(r.ph)?r.ph:[];return r};
+const norm=r=>{['n','p','k','info','s','r'].forEach(f=>r[f]=r[f]&&typeof r[f]==='object'?r[f]:{});r.fuel=r.fuel||'';r.ft=r.ft==='d'?'d':'n';r.ph=Array.isArray(r.ph)?r.ph:[];r.phx=Array.isArray(r.phx)?r.phx:[];return r};
 const hasData=r=>Object.keys(r.s).length>0||!!r.fuel||Object.entries(r.info).some(([k,v])=>v&&k!=='date'&&k!=='who')||Object.keys(r.n).length>0||r.ph.length>0;
 
 // ---------- storage: shared online when the page runs on claude.ai, this device otherwise ----------
-let cur,jobs=[],DB=null,DL=null,undo=[],filter='all',online=false;
-try{const v=JSON.parse(localStorage.getItem(KEY));if(v){cur=v.cur;jobs=Array.isArray(v.jobs)?v.jobs:[]}}catch(e){}
+let cur,BASE=null,jobs=[],DB=null,DL=null,undo=[],filter='all',online=false;
+try{const v=JSON.parse(localStorage.getItem(KEY));if(v){cur=v.cur;BASE=v.base||null;jobs=Array.isArray(v.jobs)?v.jobs:[]}}catch(e){}
 cur=norm(cur&&cur.s?cur:blank());
-function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify({cur,jobs:DB&&online?[]:jobs}))}catch(e){}}
+function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify({cur,base:BASE,jobs:DB&&online?[]:jobs}))}catch(e){}}
 function upsertLocal(r){const i=jobs.findIndex(j=>j.id===r.id);const c=JSON.parse(JSON.stringify(r));if(i>=0)jobs[i]=c;else jobs.unshift(c);jobs.sort((a,b)=>b.updated-a.updated)}
-let wT=null,writing=false,again=false;
+let wT=null,writing=false,again=false,wSeq=0;
 function setSync(t){$('sync').textContent=t}
 // ---------- Google Sheet (when the page runs on its own website) ----------
 const CLOUD_URL='https://script.google.com/macros/s/AKfycbxwKDMQPX2xGlNZAzSe0ricZL6eLfSQU79qg8fGVeyU1Aq0-JlldRhV6vAhRQUeez-3/exec';
@@ -348,6 +348,30 @@ const CLOUD=()=>!DB&&/^https:\/\/script\.google\.com\//.test(CLOUD_URL);
 async function api(body){const r=await fetch(CLOUD_URL,{method:'POST',body:JSON.stringify(Object.assign({token:AUTH&&AUTH.token},body))});const j=await r.json();if(j&&j.error==='auth')authLost();return j}
 const sumOf=r=>{const c=counts(r);return{done:c.done,bad:c.bad,warn:c.warn,ok:c.ok,cost:c.cost,badList:ITEMS.filter(i=>r.s[i.no]==='bad').map(i=>i.n).join(', ')}};
 function askPin(msg){openPane('pin',`<h3>ใส่รหัสร้าน</h3><p style="margin-top:0">${esc(msg||'ใส่รหัสร้านครั้งเดียวต่อเครื่อง เพื่อดูและบันทึกประวัติงานใน Google Sheet ของร้าน')}</p><input class="srch" id="pinIn" type="password" inputmode="numeric" autocomplete="off" placeholder="รหัสร้าน"><div class="acts" style="margin-top:8px"><button class="btn" data-x>ใช้แบบออฟไลน์ก่อน</button><button class="btn pri" data-pinok>ตกลง</button></div>`);setTimeout(()=>{const e=$('pinIn');if(e)e.focus()},50)}
+
+// ---------- several devices on the same job ----------
+// BASE = the open job as the Sheet last had it. What this device changed since then is put on top of what the Sheet has now,
+// so no device wipes out another's work. A photo leaves a job only when somebody deletes it (its id goes into phx).
+const clone=o=>JSON.parse(JSON.stringify(o)),SRV=new Map();
+const jv=x=>JSON.stringify(x===undefined||x===''?null:x),JMAPS=['info','s','n','p','k','r'],JSKIP=['id','updated','by','editBy','rc','ph','phx'];
+const canon=r=>JSON.stringify(Object.keys(r).filter(k=>!['updated','by','editBy','rc'].includes(k)).sort().map(k=>[k,JMAPS.includes(k)?Object.entries(r[k]||{}).filter(([,v])=>v!==''&&v!=null).sort((a,b)=>a[0]<b[0]?-1:1):r[k]]));
+const guessBase=(loc,srv)=>(srv.updated||0)>=(loc.updated||0)?loc:srv;
+function mergeJob(base,loc,srv){base=norm(clone(base));loc=norm(clone(loc));srv=norm(clone(srv));const o=clone(srv);
+ for(const m of JMAPS)for(const k of new Set([...Object.keys(loc[m]),...Object.keys(base[m])]))if(jv(loc[m][k])!==jv(base[m][k])){if(loc[m][k]===undefined)delete o[m][k];else o[m][k]=loc[m][k]}
+ for(const k of new Set([...Object.keys(loc),...Object.keys(base)]))if(!JMAPS.includes(k)&&!JSKIP.includes(k)&&jv(loc[k])!==jv(base[k]))o[k]=loc[k];
+ o.phx=[...new Set([...srv.phx,...loc.phx])].slice(-300);const seen=new Set(o.phx);o.ph=[...srv.ph,...loc.ph].filter(p=>p&&p.id&&!seen.has(p.id)&&seen.add(p.id)).sort((a,b)=>(a.t||0)-(b.t||0));
+ if(!o.rc&&loc.rc)o.rc=loc.rc;
+ o.updated=canon(o)===canon(srv)?srv.updated:Math.max(loc.updated||0,(srv.updated||0)+1);return o}
+async function pushJob(r,base){r=clone(r);
+ for(let i=0;i<5;i++){const res=await api({action:'save',job:r,base:base?base.updated||0:0,lbl:LBLS,sum:sumOf(norm(clone(r)))});
+  if(res&&res.conflict&&res.job){const srv=norm(clone(res.job));r=mergeJob(base||guessBase(r,srv),r,srv);base=srv;if(canon(r)===canon(srv))return{res:{ok:true},job:srv};continue}
+  if(res&&res.ok){if(res.ph){r.ph=res.ph;r.phx=res.phx||[]}if(res.rc)r.rc=res.rc;return{res,job:r}}
+  return{res:res||{ok:false}}}
+ return{res:{ok:false}}}
+// bring the Sheet's version into the open job and show what is new
+function takeIn(base,srv){const was=canon(cur),ph=JSON.stringify(cur.ph);cur=mergeJob(base,cur,srv);BASE=norm(clone(srv));if(srv.rc)cur.rc=srv.rc;
+ if(canon(cur)!==was){undo=[];fillInputs();update();if(JSON.stringify(cur.ph)!==ph){renderPh();phFetch(cur)}}
+ if(hasData(cur))upsertLocal(cur);saveLocal()}
 
 // ---------- login / users / activity log (Google Sheet mode) ----------
 const AUTHKEY='jjt.carcheck.auth',LASTU='jjt.carcheck.lastuser';
@@ -381,7 +405,7 @@ async function doLogin(){const name=$('lName').value,pin=$('lPin').value.trim(),
  finally{const b=$('lGo');if(b)b.disabled=false}}
 function authLost(){LEGACY=false;if(!AUTH&&$('login')&&!$('login').hidden)return;setAuth(null);closePane();showLogin('PIN หรือสิทธิ์ถูกเปลี่ยน หรือถูกระงับ กรุณาเข้าสู่ระบบใหม่')}
 async function logout(){await flush();try{await api({action:'logout'})}catch(e){}
- setAuth(null);jobs=[];cur=norm(blank());undo=[];saveLocal();fillInputs();update();closePane();showLogin('ออกจากระบบแล้ว')}
+ setAuth(null);jobs=[];SRV.clear();BASE=null;cur=norm(blank());undo=[];saveLocal();fillInputs();update();closePane();showLogin('ออกจากระบบแล้ว')}
 function userMenu(){if(!AUTH)return;openPane('user',`<h3>${esc(AUTH.name)} <button class="btn" data-x>ปิด</button></h3><p style="margin-top:0">สิทธิ์: <b>${AUTH.admin?'แอดมิน':'ช่าง'}</b>${AUTH.admin?'':' — ทำได้ทุกอย่าง ยกเว้นลบงานและจัดการผู้ใช้'}</p><div class="acts">${AUTH.admin?'<button class="btn" data-uadm>จัดการผู้ใช้</button><button class="btn" data-ulog>บันทึกการใช้งาน</button>':''}<button class="btn pri" data-logout>ออกจากระบบ</button></div>`)}
 async function adminUsers(res){
  if(!res){openPane('uadm','<h3>จัดการผู้ใช้ <button class="btn" data-x>ปิด</button></h3><div class="empty">กำลังโหลด…</div>');try{res=await api({action:'admin',op:'list'})}catch(e){toast('ต่อเน็ตไม่ได้');return}}
@@ -405,15 +429,19 @@ async function adminLog(user){openPane('ulog','<h3>บันทึกการ�
  <p style="font-size:13px;color:var(--mut)">แสดง 300 รายการล่าสุด • ดูทั้งหมดได้ที่แท็บ “บันทึกการใช้งาน” ใน Google Sheet</p>`)}async function refresh(){
  if(!CLOUD()||cloudBusy)return;
  if(!AUTH&&!LEGACY){showLogin();return}
- cloudBusy=true;const t0=Date.now();
+ cloudBusy=true;const t0=Date.now(),seq=wSeq,wasWriting=writing;
  try{const res=await api({action:'list'});
   if(!res.ok){if(res.error!=='auth')setSync('เชื่อม Google Sheet ไม่ได้');return}
   const map=new Map(res.jobs.filter(j=>j&&j.id).map(j=>[j.id,j])),up=[];
-  jobs.forEach(l=>{if(!l||!l.id)return;const c=map.get(l.id);if((l.updated||0)>lastSync&&(!c||(l.updated||0)>(c.updated||0))){map.set(l.id,l);up.push(l)}});
-  for(const l of up){try{await api({action:'save',job:l,lbl:LBLS,sum:sumOf(norm(JSON.parse(JSON.stringify(l))))})}catch(e){}}
+  const was=new Map(SRV);SRV.clear();for(const [id,j] of map)SRV.set(id,JSON.stringify(j));
+  jobs.forEach(l=>{if(!l||!l.id||l.id===cur.id)return;const c=map.get(l.id);if((l.updated||0)>lastSync&&(!c||(l.updated||0)>(c.updated||0))){map.set(l.id,l);up.push(l)}});
+  let allUp=true;for(const l of up){try{const b=was.get(l.id),x=await pushJob(l,b?JSON.parse(b):null);if(x.res.ok&&x.job){map.set(l.id,x.job);SRV.set(l.id,JSON.stringify(x.job))}else allUp=false}catch(e){allUp=false}}
+  const mine=map.get(cur.id),newer=(cur.updated||0)>lastSync;
   jobs=[...map.values()].sort((a,b)=>(b.updated||0)-(a.updated||0));
-  {const s=map.get(cur.id);if(s&&s.rc&&JSON.stringify(s.rc)!==JSON.stringify(cur.rc||[])){cur.rc=s.rc;saveLocal()}}
-  lastSync=t0;try{localStorage.setItem(SYNCKEY,String(t0))}catch(e){}
+  // the open job too: skip this round when a save was on its way, the list may be older than it
+  if(mine&&SRV.has(cur.id)&&!writing&&!wasWriting&&seq===wSeq){const srv=norm(JSON.parse(SRV.get(cur.id)));takeIn(BASE&&BASE.id===cur.id?BASE:guessBase(cur,srv),srv);if(canon(cur)!==canon(srv)){clearTimeout(wT);wT=setTimeout(flush,600)}}
+  else if(hasData(cur)&&(mine||newer)){upsertLocal(cur);if(!mine&&!writing){clearTimeout(wT);wT=setTimeout(flush,600)}}
+  if(allUp){lastSync=t0;try{localStorage.setItem(SYNCKEY,String(t0))}catch(e){}}
   saveLocal();setSync('เชื่อม Google Sheet แล้ว ✓ ทุกเครื่องเห็นประวัติเดียวกัน');
   if(!$('ov').hidden&&$('ov').dataset.v==='hist')renderHist();
   phFlush();phFetch(cur);
@@ -426,7 +454,7 @@ function touch(){cur.updated=Date.now();if(!hasData(cur)){saveLocal();return}
  if(DB||CLOUD()){setSync('กำลังบันทึก…');clearTimeout(wT);wT=setTimeout(flush,1200)}}
 async function flush(){clearTimeout(wT);if((!DB&&!CLOUD())||!hasData(cur))return;if(!DB&&!AUTH&&!LEGACY){setSync('ยังไม่ได้เข้าสู่ระบบ ข้อมูลเก็บในเครื่องนี้ก่อน');return}if(writing){again=true;return}
  writing=true;const r=JSON.parse(JSON.stringify(cur));
- if(!DB){try{const res=await api({action:'save',job:r,lbl:LBLS,sum:sumOf(r)});setSync(res.ok?'บันทึกลง Google Sheet แล้ว ✓ ทุกเครื่องเห็นงานนี้':res.error==='auth'?'ต้องเข้าสู่ระบบใหม่ ข้อมูลยังอยู่ในเครื่องนี้':'บันทึกลง Sheet ไม่ได้ ข้อมูลยังอยู่ในเครื่องนี้')}catch(e){setSync('ออฟไลน์อยู่ เก็บในเครื่องนี้ก่อน จะส่งขึ้น Google Sheet เมื่อต่อเน็ต')}
+ if(!DB){try{const b=BASE&&BASE.id===r.id?BASE:null;let x;if(b&&canon(b)===canon(r))x={res:{ok:true}};else x=await pushJob(r,b);const res=x.res;wSeq++;if(x.job){SRV.set(r.id,JSON.stringify(x.job));if(cur.id===r.id)takeIn(r,x.job);else upsertLocal(x.job)}setSync(res.ok?'บันทึกลง Google Sheet แล้ว ✓ ทุกเครื่องเห็นงานนี้':res.error==='auth'?'ต้องเข้าสู่ระบบใหม่ ข้อมูลยังอยู่ในเครื่องนี้':'บันทึกลง Sheet ไม่ได้ ข้อมูลยังอยู่ในเครื่องนี้')}catch(e){setSync('ออฟไลน์อยู่ เก็บในเครื่องนี้ก่อน จะส่งขึ้น Google Sheet เมื่อต่อเน็ต')}
   writing=false;phFlush();if(again){again=false;flush()}return}
  try{await DB.collection('jobs').doc(r.id).set(r);setSync('บันทึกออนไลน์แล้ว ✓ ทุกเครื่องเห็นงานนี้')}
  catch(e){setSync(e&&e.code==='quota_exceeded'?'ที่เก็บข้อมูลเต็ม ลบงานเก่าบางงานก่อน':'บันทึกออนไลน์ไม่ได้ ข้อมูลยังอยู่ในเครื่องนี้')}
@@ -495,7 +523,7 @@ async function shrink(file){const url=URL.createObjectURL(file);
   if(!b||b.size>PHMAX)return null;
   return await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.onerror=()=>r(null);fr.readAsDataURL(b)})}
  catch(e){return null}finally{URL.revokeObjectURL(url)}}
-async function addPhotos(g,files){if(!files.length)return;toast('กำลังย่อรูป…');push();let n=0,bad=0;
+async function addPhotos(g,files){if(!files.length)return;toast('กำลังย่อรูป…');let n=0,bad=0;
  for(const f of files){const d=await shrink(f);if(!d){bad++;continue}
   const id='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);PH[id]=d;await phReady;await idbPut(id,d);cur.ph.push({id,g,t:Date.now(),by:AUTH?AUTH.name:(cur.info.who||'')});phq.up.push({id,job:cur.id,g});n++}
  phSave();renderPh();if(n){touch();flush()}
@@ -518,21 +546,35 @@ async function swapOriginals(files){if(!files.length||phSwapBusy)return;phSwapBu
   pairs.sort((a,b)=>b.c-a.c);const uf=new Set(),uo=new Set(),pick=pairs.filter(x=>!uf.has(x.f)&&!uo.has(x.o)&&(uf.add(x.f),uo.add(x.o),true));
   let n=0;const ch=new Set();await phReady;
   for(const {f,o} of pick){msg('กำลังเปลี่ยนรูป '+(n+1)+' / '+pick.length);const d=await shrink(f);if(!d||isOldPh(d))continue;
-   const j=o.j.id===cur.id?cur:jobs.find(x=>x&&x.id===o.j.id),p=j&&Array.isArray(j.ph)&&j.ph.find(x=>x.id===o.p.id);if(!p)continue;
-   const id='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);PH[id]=d;await idbPut(id,d);
-   const wait=phq.up.find(q=>q.id===p.id);phq.up=phq.up.filter(q=>q.id!==p.id);phq.up.push(wait?{id,job:j.id,g:p.g}:{id,job:j.id,g:p.g,rep:p.id});
-   delete PH[p.id];p.id=id;ch.add(j);n++}
-  if(n){undo=[];phSave();for(const j of ch)if(j!==cur)j.updated=Date.now();if(ch.has(cur)){touch();await flush()}saveLocal();renderPh();await refresh();phFlush()}
+   const oid=o.p.id,id='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);PH[id]=d;await idbPut(id,d);
+   const j=o.j.id===cur.id?cur:jobs.find(x=>x&&x.id===o.j.id),p=j&&Array.isArray(j.ph)&&j.ph.find(x=>x.id===oid);if(!p){delete PH[id];idbDel(id);continue}
+   const wait=phq.up.find(q=>q.id===oid);phq.up=phq.up.filter(q=>q.id!==oid);phq.up.push(wait?{id,job:j.id,g:p.g}:{id,job:j.id,g:p.g,rep:oid});
+   delete PH[oid];p.id=id;j.phx=(j.phx||[]).concat(oid);ch.add(j.id);n++}
+  if(n){undo=[];phSave();for(const j of jobs)if(ch.has(j.id)&&j.id!==cur.id)j.updated=Date.now();if(ch.has(cur.id)){touch();await flush()}saveLocal();renderPh();await refresh();phFlush()}
   const left=old.length-n;msg((n?'เปลี่ยนเป็นรูปชัดแล้ว '+n+' รูป':'ไม่พบรูปต้นฉบับที่ตรงกับรูปเดิม')+(left?' • ยังเหลือรูปเดิม '+left+' รูป':' • ครบทุกรูปแล้ว'));toast(n?'เปลี่ยนเป็นรูปชัดแล้ว '+n+' รูป':'ไม่พบรูปที่ตรงกัน')}
  catch(e){msg('เปลี่ยนรูปไม่สำเร็จ ลองใหม่อีกครั้ง')}finally{phSwapBusy=false}}
 function renderSwap(){openPane('swap',`<h3>เปลี่ยนรูปเดิมเป็นรูปชัด <button class="btn" data-x>ปิด</button></h3>
  <p style="font-size:17px">เลือกรูปต้นฉบับจากแกลเลอรีของโทรศัพท์เครื่องที่ถ่าย เลือกได้ครั้งละหลายรูป โปรแกรมจะหาเองว่ารูปไหนตรงกับรูปเดิมของงานไหน แล้วเปลี่ยนให้ รูปที่ไม่ตรงจะไม่ถูกใช้</p>
  <div class="pacts"><label class="pbtn">📁 เลือกรูปต้นฉบับ<input type="file" accept="image/*" multiple data-swap aria-label="เลือกรูปต้นฉบับ"></label></div><p id="phSwapMsg" role="status" style="font-size:18px;font-weight:700;min-height:1.6em"></p>`)}
+// ---------- full-size copy of a photo taken here, kept on this phone ----------
+// Android: saved straight to the phone's downloads. iPhone: Safari only lets a page save to Photos from its share sheet, so a button appears.
+let KEEPQ=[];
+const saveBlob=(f,name)=>{const a=document.createElement('a'),u=URL.createObjectURL(f);a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)};
+function keepOriginal(g,files){if(!(IOS||ANDROID)||!files.length)return false;
+ const d=new Date(),z=n=>String(n).padStart(2,'0'),st=`${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`,pl=(cur.info.plate||'').replace(/[\\\/:*?"<>|]/g,' ').trim()||'รูปรถ',gt=(PG.find(x=>x[0]===g)||[,'รูป'])[1].replace(/^รูป/,'');
+ const fs=files.map((f,i)=>{const ext=/png/.test(f.type)?'png':/hei[cf]/.test(f.type)?'heic':'jpg';return new File([f],`${pl}_${gt}_${st}${files.length>1?'_'+(i+1):''}.${ext}`,{type:f.type||'image/jpeg'})});
+ if(IOS){KEEPQ.push(...fs);return false}
+ try{fs.forEach(f=>saveBlob(f,f.name));return true}catch(e){return false}}
+async function keepShare(){if(!KEEPQ.length)return;const l=KEEPQ.slice();
+ if(navigator.canShare&&navigator.canShare({files:l})){try{await navigator.share({files:l})}catch(e){if(!e||e.name!=='AbortError')toast('บันทึกไม่ได้ ลองใหม่อีกครั้ง');return}}else l.forEach(f=>saveBlob(f,f.name));
+ KEEPQ=KEEPQ.filter(f=>!l.includes(f));renderPh()}
 function renderPh(){const el=$('ph');if(!el)return;
+ if(!$('phTop'))el.innerHTML='<div id="phTop"></div>'+PG.map(([g,t])=>`<div class="phg"><h4>${t} <small id="phc-${g}"></small></h4><div id="pht-${g}"></div>
+ <div class="pacts"><label class="pbtn">📷 ถ่ายรูป<input type="file" accept="image/*" capture="environment" data-pg="${g}" aria-label="ถ่ายรูป ${t}"></label><label class="pbtn">📁 อัปโหลด<input type="file" accept="image/*" multiple data-pg="${g}" aria-label="อัปโหลด ${t}"></label></div></div>`).join('');
  const nOld=cur.ph.filter(p=>PH[p.id]&&isOldPh(PH[p.id])).length;
- el.innerHTML=(nOld?`<div class="phg"><h4>งานนี้มีรูปเดิมที่ไม่ชัด ${nOld} รูป</h4><div class="pacts"><button type="button" class="pbtn" data-swapopen>เปลี่ยนเป็นรูปชัด</button></div></div>`:'')+PG.map(([g,t])=>{const l=cur.ph.filter(p=>p.g===g);return`<div class="phg"><h4>${t} <small>${l.length?l.length+' รูป':'ยังไม่มีรูป'} • แนบได้ไม่จำกัด เก็บใน Google Drive</small></h4>
- ${l.length?`<div class="thumbs">${l.map(p=>PH[p.id]?`<div class="t"><img src="${PH[p.id]}" alt="${t}" data-pv="${p.id}"><button type="button" class="px" data-pdel="${p.id}" aria-label="ลบรูป">×</button></div>`:`<div class="t miss">กำลังโหลดรูป…<button type="button" class="px" data-pdel="${p.id}" aria-label="ลบรูป">×</button></div>`).join('')}</div>`:''}
- <div class="pacts"><label class="pbtn">📷 ถ่ายรูป<input type="file" accept="image/*" capture="environment" data-pg="${g}" aria-label="ถ่ายรูป ${t}"></label><label class="pbtn">📁 อัปโหลด<input type="file" accept="image/*" multiple data-pg="${g}" aria-label="อัปโหลด ${t}"></label></div></div>`}).join('')}
+ $('phTop').innerHTML=(KEEPQ.length?`<div class="phg"><h4>รูปขนาดจริง ${KEEPQ.length} รูป ยังไม่ได้บันทึกลงเครื่องนี้</h4><div class="pacts"><button type="button" class="pbtn" data-keep>💾 บันทึกลงเครื่อง</button></div><small>กดแล้วเลือก “บันทึกรูปภาพ” ก่อนปิดหน้านี้</small></div>`:'')+(nOld?`<div class="phg"><h4>งานนี้มีรูปเดิมที่ไม่ชัด ${nOld} รูป</h4><div class="pacts"><button type="button" class="pbtn" data-swapopen>เปลี่ยนเป็นรูปชัด</button></div></div>`:'');
+ for(const[g,t]of PG){const l=cur.ph.filter(p=>p.g===g);$('phc-'+g).textContent=(l.length?l.length+' รูป':'ยังไม่มีรูป')+' • แนบได้ไม่จำกัด เก็บใน Google Drive';
+  $('pht-'+g).innerHTML=l.length?`<div class="thumbs">${l.map(p=>PH[p.id]?`<div class="t"><img src="${PH[p.id]}" alt="${t}" data-pv="${p.id}"><button type="button" class="px" data-pdel="${p.id}" aria-label="ลบรูป">×</button></div>`:`<div class="t miss">กำลังโหลดรูป…<button type="button" class="px" data-pdel="${p.id}" aria-label="ลบรูป">×</button></div>`).join('')}</div>`:''}}
 async function phFlush(){if(phBusy||!CLOUD()||(!AUTH&&!LEGACY)||(!phq.up.length&&!phq.del.length))return;phBusy=true;
  try{await phReady;for(const q of phq.up.slice()){let d=PH[q.id];if(!d){try{d=await idbGet(q.id)}catch(e){continue}if(!d){phq.up=phq.up.filter(x=>x.id!==q.id);continue}}
    const res=await api({action:'photo_put',id:q.id,job:q.job,g:q.g,d});if(!res||!res.ok)break;phq.up=phq.up.filter(x=>x.id!==q.id);if(q.rep){phq.del.push(q.rep);idbDel(q.rep)}phSave()}
@@ -660,7 +702,7 @@ function update(){
 }
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2200)}
 function push(){undo.push(JSON.stringify(cur));if(undo.length>60)undo.shift()}
-function load(r){cur=norm(JSON.parse(JSON.stringify(r)));undo=[];saveLocal();fillInputs();update();renderPh();phFetch(cur);scrollTo(0,0)}
+function load(r){cur=norm(JSON.parse(JSON.stringify(r)));{const b=SRV.get(cur.id);BASE=b?JSON.parse(b):null}undo=[];saveLocal();fillInputs();update();renderPh();phFetch(cur);scrollTo(0,0)}
 
 // ---------- summary, report, files ----------
 function groups(r){return G.map(g=>{const o={g,ok:[],warn:[],bad:[],todo:0};CHK.filter(i=>i.g===g.id).forEach(i=>{const v=r.s[i.no];if(o[v])o[v].push(i);else o.todo++});return o}).filter(o=>o.ok.length+o.warn.length+o.bad.length+o.todo)}
@@ -875,12 +917,12 @@ document.addEventListener('click',async e=>{
  if(d.all){push();CHK.filter(i=>i.g===d.all&&!cur.s[i.no]).forEach(i=>cur.s[i.no]='ok');update();touch();toast('ตั้งข้อที่ยังไม่ตรวจในหมวดนี้เป็น “ดีอยู่” แล้ว');return}
  if(d.fuel){push();cur.fuel=cur.fuel===d.fuel?'':d.fuel;update();touch();return}
  if(d.ft){push();cur.ft=d.ft;update();touch();return}
- if('swapopen' in d){renderSwap();return}
- if(d.pdel){if(!confirm('ลบรูปนี้?'))return;push();const id=d.pdel;cur.ph=cur.ph.filter(p=>p.id!==id);delete PH[id];idbDel(id);if(phq.up.some(q=>q.id===id))phq.up=phq.up.filter(q=>q.id!==id);else phq.del.push(id);phSave();renderPh();touch();flush();toast('ลบรูปแล้ว');return}
+ if('swapopen' in d){renderSwap();return}if('keep' in d){keepShare();return}
+ if(d.pdel){if(!confirm('ลบรูปนี้?'))return;const id=d.pdel;cur.ph=cur.ph.filter(p=>p.id!==id);cur.phx.push(id);delete PH[id];idbDel(id);if(phq.up.some(q=>q.id===id))phq.up=phq.up.filter(q=>q.id!==id);else phq.del.push(id);phSave();renderPh();touch();flush();toast('ลบรูปแล้ว');return}
  if('mrcjob' in d){if(cur.status!=='done'){toast('ต้องกด “จบงานและบันทึก” ก่อน จึงจะออกใบเสร็จได้');return}try{localStorage.setItem('jjt.carcheck.handoff',JSON.stringify({id:cur.id,cur:{id:cur.id,info:cur.info,s:cur.s,n:cur.n,p:cur.p},items:CHK.map(i=>({no:i.no,n:i.n})),t:Date.now()}))}catch(err){}await flush();location.href='members.html?job=1';return}
  if(d.f&&b.parentElement.id==='filt'){filter=d.f;$('filt').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));update();return}
  if(d.go||d.z){const gid=d.go||(G.find(g=>g.z===d.z)||{}).id;if(!gid)return;filter='all';$('filt').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.f==='all'));update();$('sec-'+gid).scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});return}
- if(b.id==='bUndo'){if(!undo.length)return;cur=norm(JSON.parse(undo.pop()));fillInputs();update();renderPh();touch();return}
+ if(b.id==='bUndo'){if(!undo.length)return;{const now=cur;cur=norm(JSON.parse(undo.pop()));cur.ph=now.ph;cur.phx=now.phx;if(now.rc)cur.rc=now.rc}fillInputs();update();renderPh();touch();return}
  if(b.id==='bNew'){await flush();const had=hasData(cur);load(blank());fillWho();toast(had?'เริ่มงานใหม่แล้ว งานเดิมอยู่ในประวัติงาน':'เริ่มงานใหม่แล้ว');return}
  if(b.id==='bHist'){await flush();renderHist();refresh();return}
  if('pinok' in d){const v=($('pinIn').value||'').trim();if(!v){toast('ใส่รหัสร้านก่อน');return}PIN=v;try{localStorage.setItem(PINKEY,v)}catch(e){}closePane();setSync('กำลังเชื่อม Google Sheet…');await refresh();flush();return}
@@ -917,12 +959,12 @@ $('ov').addEventListener('click',e=>{if(e.target.id==='ov')closePane()});
 document.addEventListener('click',e=>{const pv=e.target.closest('[data-pv]');if(pv&&PH[pv.dataset.pv]){const p=cur.ph.find(x=>x.id===pv.dataset.pv)||{};openPane('pv',`<h3>${esc((PG.find(x=>x[0]===p.g)||[,'รูป'])[1])} <button class="btn" data-x>ปิด</button></h3><img class="pvimg" src="${PH[pv.dataset.pv]}" alt=""><p style="font-size:13px;color:var(--mut)">${p.by?'แนบโดย '+esc(p.by)+' • ':''}${p.t?new Date(p.t).toLocaleString('th-TH',{dateStyle:'medium',timeStyle:'short'}):''}</p>`);
   if(isOldPh(PH[pv.dataset.pv]))loadImg(PH[pv.dataset.pv]).then(im=>{const el=document.querySelector('.pvimg');if(im&&el&&el.src===im.src){const c=enhance(im);if(c!==im)el.src=c.toDataURL('image/jpeg',.9)}});return}
  const gs=e.target.closest('svg[data-gauge]');if(gs){const rc=gs.getBoundingClientRect(),f=(e.clientX-rc.left)/rc.width;const i=Math.max(0,Math.min(4,Math.round((f-.17)/.66*4)));push();cur.fuel=FUEL[i];update();touch()}});
-document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&'swap' in t.dataset){const fs=[...(t.files||[])];t.value='';swapOriginals(fs);return}if(t.dataset&&t.dataset.pg){const fs=[...(t.files||[])];t.value='';addPhotos(t.dataset.pg,fs)}});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&'swap' in t.dataset){const fs=[...(t.files||[])];t.value='';swapOriginals(fs);return}if(t.dataset&&t.dataset.pg){const fs=[...(t.files||[])],cam=t.hasAttribute('capture');t.value='';const kept=cam&&keepOriginal(t.dataset.pg,fs);addPhotos(t.dataset.pg,fs).then(()=>{if(kept)toast('แนบรูปแล้ว และบันทึกรูปขนาดจริงลงเครื่องนี้แล้ว')})}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='pinIn')document.querySelector('[data-pinok]').click();if(e.key==='Enter'&&e.target.id==='lPin')doLogin()});
 const bTop=$('bTop');addEventListener('scroll',()=>{bTop.hidden=scrollY<500},{passive:true});bTop.addEventListener('click',()=>{try{scrollTo({top:0,behavior:'smooth'})}catch(e){scrollTo(0,0)}});
 document.addEventListener('change',e=>{if(e.target.id==='logU')adminLog(e.target.value);if(e.target.id==='hu')renderHist()});
 userChip();if(CLOUD()&&AUTH&&!hasData(cur))fillWho();phFetch(cur);
-if(CLOUD()){setSync('กำลังเชื่อม Google Sheet…');refresh();setInterval(()=>{if(document.visibilityState==='visible')refresh()},60000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refresh()})}
+if(CLOUD()){setSync('กำลังเชื่อม Google Sheet…');refresh();setInterval(()=>{if(document.visibilityState==='visible')refresh()},20000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refresh()})}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ov').hidden)closePane()});
 }
 </script>
