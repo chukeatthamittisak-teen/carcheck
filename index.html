@@ -568,11 +568,28 @@ function keepOriginal(g,files){if(!(IOS||ANDROID)||!files.length)return false;
 async function keepShare(){if(!KEEPQ.length)return;const l=KEEPQ.slice();
  if(navigator.canShare&&navigator.canShare({files:l})){try{await navigator.share({files:l})}catch(e){if(!e||e.name!=='AbortError')toast('บันทึกไม่ได้ ลองใหม่อีกครั้ง');return}}else l.forEach(f=>saveBlob(f,f.name));
  KEEPQ=KEEPQ.filter(f=>!l.includes(f));renderPh()}
+// ---------- photos already in the job (from any phone), saved to this phone: one from the viewer, or the whole job ----------
+function phFile(p,i){const u=PH[p.id],b=atob(u.slice(u.indexOf(',')+1)),a=new Uint8Array(b.length);for(let k=0;k<b.length;k++)a[k]=b.charCodeAt(k);
+ const d=new Date(p.t||Date.now()),z=n=>String(n).padStart(2,'0'),pl=(cur.info.plate||'').replace(/[\\\/:*?"<>|]/g,' ').trim()||'รูปรถ',gt=(PG.find(x=>x[0]===p.g)||[,'รูป'])[1].replace(/^รูป/,'');
+ return new File([a],`${pl}_${gt}_${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}_${i+1}.jpg`,{type:'image/jpeg'})}
+let phSaving=false;
+async function savePhotos(id){if(phSaving)return;phSaving=true;
+ try{const want=()=>cur.ph.filter(p=>!id||p.id===id),job=cur.id;let waited=false;
+  if(want().some(p=>!PH[p.id])){waited=true;toast('กำลังโหลดรูป…');await phFetch(cur);if(cur.id!==job)return}
+  const l=want().filter(p=>PH[p.id]),miss=want().length-l.length;if(!l.length){toast('ยังโหลดรูปไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่');return}
+  const fs=l.map(p=>phFile(p,cur.ph.indexOf(p))),tail=miss?` • อีก ${miss} รูปยังโหลดไม่ได้`:'';
+  if(IOS&&navigator.canShare&&navigator.canShare({files:fs})){
+   try{await navigator.share({files:fs})}catch(e){if(!e||e.name!=='AbortError')toast(waited?'โหลดรูปแล้ว กดบันทึกอีกครั้ง':'บันทึกไม่ได้ ลองใหม่อีกครั้ง');return}
+   if(miss)toast(`ส่งไปบันทึก ${fs.length} รูป`+tail);return}
+  // spaced out, because browsers drop downloads that start all at once
+  for(let i=0;i<fs.length;i++){if(i){if(i%5===0)toast(`กำลังบันทึกรูป ${i} / ${fs.length}`);await new Promise(r=>setTimeout(r,400))}saveBlob(fs[i],fs[i].name)}
+  toast(`บันทึกลงเครื่องแล้ว ${fs.length} รูป`+tail)}
+ catch(e){toast('บันทึกไม่ได้ ลองใหม่อีกครั้ง')}finally{phSaving=false}}
 function renderPh(){const el=$('ph');if(!el)return;
  if(!$('phTop'))el.innerHTML='<div id="phTop"></div>'+PG.map(([g,t])=>`<div class="phg"><h4>${t} <small id="phc-${g}"></small></h4><div id="pht-${g}"></div>
  <div class="pacts"><label class="pbtn">📷 ถ่ายรูป<input type="file" accept="image/*" capture="environment" data-pg="${g}" aria-label="ถ่ายรูป ${t}"></label><label class="pbtn">📁 อัปโหลด<input type="file" accept="image/*" multiple data-pg="${g}" aria-label="อัปโหลด ${t}"></label></div></div>`).join('');
  const nOld=cur.ph.filter(p=>PH[p.id]&&isOldPh(PH[p.id])).length;
- $('phTop').innerHTML=(KEEPQ.length?`<div class="phg"><h4>รูปขนาดจริง ${KEEPQ.length} รูป ยังไม่ได้บันทึกลงเครื่องนี้</h4><div class="pacts"><button type="button" class="pbtn" data-keep>💾 บันทึกลงเครื่อง</button></div><small>กดแล้วเลือก “บันทึกรูปภาพ” ก่อนปิดหน้านี้</small></div>`:'')+(nOld?`<div class="phg"><h4>งานนี้มีรูปเดิมที่ไม่ชัด ${nOld} รูป</h4><div class="pacts"><button type="button" class="pbtn" data-swapopen>เปลี่ยนเป็นรูปชัด</button></div></div>`:'');
+ $('phTop').innerHTML=(KEEPQ.length?`<div class="phg"><h4>รูปขนาดจริง ${KEEPQ.length} รูป ยังไม่ได้บันทึกลงเครื่องนี้</h4><div class="pacts"><button type="button" class="pbtn" data-keep>💾 บันทึกลงเครื่อง</button></div><small>กดแล้วเลือก “บันทึกรูปภาพ” ก่อนปิดหน้านี้</small></div>`:'')+(nOld?`<div class="phg"><h4>งานนี้มีรูปเดิมที่ไม่ชัด ${nOld} รูป</h4><div class="pacts"><button type="button" class="pbtn" data-swapopen>เปลี่ยนเป็นรูปชัด</button></div></div>`:'')+(cur.ph.length?`<div class="phg"><h4>รูปของงานนี้ทั้งหมด ${cur.ph.length} รูป</h4><div class="pacts"><button type="button" class="pbtn" data-phsave="">💾 บันทึกรูปทั้งหมดลงเครื่องนี้</button></div><small>${IOS?'กดแล้วเลือก “บันทึกรูปภาพ”':'ถ้าเครื่องถามเรื่องดาวน์โหลดหลายไฟล์ ให้กด “อนุญาต”'} • บันทึกทีละรูปได้โดยแตะที่รูป</small></div>`:'');
  for(const[g,t]of PG){const l=cur.ph.filter(p=>p.g===g);$('phc-'+g).textContent=(l.length?l.length+' รูป':'ยังไม่มีรูป')+' • แนบได้ไม่จำกัด เก็บใน Google Drive';
   $('pht-'+g).innerHTML=l.length?`<div class="thumbs">${l.map(p=>PH[p.id]?`<div class="t"><img src="${PH[p.id]}" alt="${t}" data-pv="${p.id}"><button type="button" class="px" data-pdel="${p.id}" aria-label="ลบรูป">×</button></div>`:`<div class="t miss">กำลังโหลดรูป…<button type="button" class="px" data-pdel="${p.id}" aria-label="ลบรูป">×</button></div>`).join('')}</div>`:''}}
 async function phFlush(){if(phBusy||!CLOUD()||(!AUTH&&!LEGACY)||(!phq.up.length&&!phq.del.length))return;phBusy=true;
@@ -956,7 +973,7 @@ document.addEventListener('click',async e=>{
  if('print' in d){closePane();try{window.print()}catch(err){}return}
 });
 $('ov').addEventListener('click',e=>{if(e.target.id==='ov')closePane()});
-document.addEventListener('click',e=>{const pv=e.target.closest('[data-pv]');if(pv&&PH[pv.dataset.pv]){const p=cur.ph.find(x=>x.id===pv.dataset.pv)||{};openPane('pv',`<h3>${esc((PG.find(x=>x[0]===p.g)||[,'รูป'])[1])} <button class="btn" data-x>ปิด</button></h3><img class="pvimg" src="${PH[pv.dataset.pv]}" alt=""><p style="font-size:13px;color:var(--mut)">${p.by?'แนบโดย '+esc(p.by)+' • ':''}${p.t?new Date(p.t).toLocaleString('th-TH',{dateStyle:'medium',timeStyle:'short'}):''}</p>`);
+document.addEventListener('click',e=>{const sv=e.target.closest('[data-phsave]');if(sv){savePhotos(sv.dataset.phsave);return}const pv=e.target.closest('[data-pv]');if(pv&&PH[pv.dataset.pv]){const p=cur.ph.find(x=>x.id===pv.dataset.pv)||{};openPane('pv',`<h3>${esc((PG.find(x=>x[0]===p.g)||[,'รูป'])[1])} <button class="btn" data-x>ปิด</button></h3><img class="pvimg" src="${PH[pv.dataset.pv]}" alt=""><div class="pacts"><button type="button" class="pbtn" data-phsave="${pv.dataset.pv}">💾 บันทึกรูปนี้ลงเครื่อง</button></div><p style="font-size:13px;color:var(--mut)">${p.by?'แนบโดย '+esc(p.by)+' • ':''}${p.t?new Date(p.t).toLocaleString('th-TH',{dateStyle:'medium',timeStyle:'short'}):''}</p>`);
   if(isOldPh(PH[pv.dataset.pv]))loadImg(PH[pv.dataset.pv]).then(im=>{const el=document.querySelector('.pvimg');if(im&&el&&el.src===im.src){const c=enhance(im);if(c!==im)el.src=c.toDataURL('image/jpeg',.9)}});return}
  const gs=e.target.closest('svg[data-gauge]');if(gs){const rc=gs.getBoundingClientRect(),f=(e.clientX-rc.left)/rc.width;const i=Math.max(0,Math.min(4,Math.round((f-.17)/.66*4)));push();cur.fuel=FUEL[i];update();touch()}});
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&'swap' in t.dataset){const fs=[...(t.files||[])];t.value='';swapOriginals(fs);return}if(t.dataset&&t.dataset.pg){const fs=[...(t.files||[])],cam=t.hasAttribute('capture');t.value='';const kept=cam&&keepOriginal(t.dataset.pg,fs);addPhotos(t.dataset.pg,fs).then(()=>{if(kept)toast('แนบรูปแล้ว และบันทึกรูปขนาดจริงลงเครื่องนี้แล้ว')})}});
